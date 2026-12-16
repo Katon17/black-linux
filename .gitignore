@@ -1,4 +1,4 @@
-# build output (the .deb goes to GitHub Releases, not the repo)
+# build output (the .deb and the AppImage go to GitHub Releases, not the repo)
 /release/
 /build/
 /dist/
@@ -13,3 +13,4 @@ _deps/
 *.xbe
 /assets/
 /game/
+*.AppImage

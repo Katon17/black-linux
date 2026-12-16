@@ -72,6 +72,9 @@ add_executable(xbe_symbols ${SDK}/tools/symbols/main.cpp)
 target_include_directories(xbe_symbols PRIVATE ${SDK}/runtime)
 target_link_libraries(xbe_symbols PRIVATE Zydis tomlplusplus::tomlplusplus)
 
+# build-time helpers of black-linux-build (reading the .iso, the Europe conversion): C++ so no Python is needed
+add_executable(black_tools ${REPO}/tools/black_tools.cpp)
+
 # ------------------------------------------------------------------ image_symbols.h from config/game.toml alone
 set(HDR ${CMAKE_CURRENT_BINARY_DIR}/image_header)
 add_custom_command(OUTPUT ${HDR}/image_symbols.h
@@ -122,6 +125,7 @@ add_custom_target(stage ALL
             $<TARGET_FILE:glslang> $<TARGET_FILE:glslang-default-resource-limits> $<TARGET_FILE:SPIRV>
             $<TARGET_FILE:MachineIndependent> $<TARGET_FILE:GenericCodeGen> $<TARGET_FILE:OSDependent>
             ${CMAKE_BINARY_DIR}/stage/lib/
-    COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:xbe_recomp> $<TARGET_FILE:xbe_symbols> ${CMAKE_BINARY_DIR}/stage/
+    COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:xbe_recomp> $<TARGET_FILE:xbe_symbols> $<TARGET_FILE:black_tools>
+            ${CMAKE_BINARY_DIR}/stage/
     COMMAND ${CMAKE_COMMAND} -E copy ${HDR}/image_symbols.h ${CMAKE_BINARY_DIR}/stage/image_symbols.h
-    DEPENDS black_host xbe_recomp xbe_symbols)
+    DEPENDS black_host xbe_recomp xbe_symbols black_tools)

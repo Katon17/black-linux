@@ -1,4 +1,4 @@
-# Black (Xbox, 2006) — Port Native Linux untuk Linux Mint 22.3
+# Black (Xbox, 2006) — Port Native Linux
 
 [![Listed on PlayPorted](https://playported.com/badge.svg)](https://playported.com/ports/1189-black/)
 
@@ -10,9 +10,12 @@ Port **native Linux x86_64** untuk *Black* versi Xbox original. Dibuat dengan **
 
 > ⚠️ **Paket ini TIDAK berisi kode game maupun aset game.** Kamu harus pakai copy game milikmu sendiri (USA atau Europe), entah file `.iso` atau folder hasil ekstrak yang berisi `default.xbe`. Black adalah © Criterion Games / Electronic Arts. Ini proyek tidak resmi.
 
-**Download:** ambil `black-linux_<versi>_amd64.deb` di halaman [Releases](https://github.com/Katon17/black-linux/releases).
+**Download** di halaman [Releases](https://github.com/Katon17/black-linux/releases):
 
-**Distro yang didukung:** Ubuntu 24.04+ / Debian 13+ dan turunannya, x86_64 (butuh **glibc 2.38+**). Lihat [Distro yang didukung](#distro-yang-didukung).
+- `black-linux_<versi>_amd64.deb` untuk Ubuntu 24.04+, Linux Mint 22, Debian 13, dan turunannya;
+- `Black_Linux-<versi>-x86_64.AppImage` untuk **distro x86_64 lain** dengan glibc 2.35+ (Fedora, Arch/SteamOS, openSUSE, Ubuntu 22.04, Debian 12, …). Compiler-nya sudah ikut di dalam, jadi tidak perlu install apa-apa lagi.
+
+**Platform:** Linux x86_64 dengan driver Vulkan. `.deb`: glibc 2.38+; AppImage: glibc 2.35+. Lihat [Distro yang didukung](#distro-yang-didukung).
 
 ## Benchmark
 
@@ -57,23 +60,29 @@ Screenshot sistem dan pengaturan mendokumentasikan konfigurasi yang terlihat. RA
 
 ## Distro yang didukung
 
-File `.deb` ini butuh **glibc 2.38 atau lebih baru**. Jadi yang menentukan adalah *versi basis* distronya, bukan cuma namanya. Cek punyamu dengan `ldd --version`.
+Yang menentukan adalah **versi glibc** distronya (cek dengan `ldd --version`), bukan cuma namanya. `.deb` butuh glibc **2.38+**; AppImage butuh **2.35+** dan membawa compiler sendiri (clang/lld 18 plus build root glibc 2.35 / libstdc++ 13).
 
-| Distro | Basis | Status |
-|---|---|---|
-| Linux Mint 22.x | Ubuntu 24.04 | ✅ Sudah diuji (22.3) |
-| Ubuntu 24.04 atau lebih baru | — | ✅ Seharusnya bisa |
-| Pop!_OS 24.04 | Ubuntu 24.04 | ✅ Seharusnya bisa |
-| Zorin OS 18 | Ubuntu 24.04 | ✅ Seharusnya bisa |
-| Debian 13 (Trixie) / MX Linux 25 | Debian 13 | ⚠️ Seharusnya bisa, belum diuji |
-| Ubuntu 22.04, Pop!_OS 22.04, Zorin OS 17 | Ubuntu 22.04 | ❌ glibc 2.35 terlalu lama |
-| Debian 12, MX Linux 23 | Debian 12 | ❌ glibc 2.36 terlalu lama |
+| Distro | glibc | `.deb` | AppImage |
+|---|---|---|---|
+| Linux Mint 22.x | 2.39 | ✅ Sudah diuji (22.3) | ✅ Seharusnya bisa |
+| Ubuntu 24.04+, Pop!_OS 24.04, Zorin OS 18 | 2.39+ | ✅ Seharusnya bisa | ✅ Seharusnya bisa |
+| Debian 13 (Trixie), MX Linux 25 | 2.41 | ⚠️ Belum diuji | 🧪 Diuji di container* |
+| Ubuntu 22.04, Pop!_OS 22.04, Zorin OS 17, Mint 21 | 2.35 | ❌ glibc terlalu lama | 🧪 Diuji di container* |
+| Debian 12, MX Linux 23 | 2.36 | ❌ glibc terlalu lama | 🧪 Diuji di container* |
+| Fedora 42 | 2.41 | — | 🧪 Diuji di container* |
+| Arch Linux | rolling | — | 🧪 Diuji di container* |
+| Manjaro, EndeavourOS, CachyOS, SteamOS 3 (basis Arch) | rolling | — | ✅ Seharusnya bisa |
+| openSUSE Tumbleweed | rolling | — | 🧪 Diuji di container* |
 
-Laporan hasil tes dari distro lain sangat diterima: silakan buka issue.
+\* Di tiap distro ini, AppImage dijalankan dalam container dengan X server virtual dan driver Vulkan software dari Mesa (tanpa GPU asli, tanpa file game). Yang dicek: launcher, pembacaan `.iso` Xbox, recompiler mulai jalan, compile dan link program game dengan toolchain bawaan, program itu bisa start di glibc milik distro, dan window SDL3 dengan surface Vulkan. **Build game penuh dan main langsung di distro-distro ini belum ada laporannya**: laporan tes sangat diterima, silakan buka issue.
+
+Distro lain (Gentoo, Void glibc, Solus, …) seharusnya bisa pakai AppImage selama glibc-nya 2.35+ dan ada driver Vulkan. Distro berbasis musl (Alpine, Void musl) tidak didukung.
 
 ## 1. Install
 
-> ⚠️ **Wajib punya copy game asli milikmu sendiri.** File `.deb` ini hanya berisi recompiler, runtime, dan launcher. **Tidak ada kode maupun data game di dalamnya**, dan game tidak bisa dimainkan tanpa `.iso` atau `default.xbe` milikmu (lihat langkah 2).
+> ⚠️ **Wajib punya copy game asli milikmu sendiri.** `.deb` dan AppImage hanya berisi recompiler, runtime, dan launcher. **Tidak ada kode maupun data game di dalamnya**, dan game tidak bisa dimainkan tanpa `.iso` atau `default.xbe` milikmu (lihat langkah 2).
+
+### Pilihan A: `.deb` (Ubuntu 24.04+, Linux Mint 22, Debian 13)
 
 ```bash
 # download .deb dari halaman Releases dulu
@@ -81,6 +90,26 @@ sudo apt install ./black-linux_0.1.3_amd64.deb
 ```
 
 `apt` otomatis menginstal dependensi yang dibutuhkan: `clang`, `lld`, `libvulkan1`, `mesa-vulkan-drivers`, `python3`, dan `zenity`. Totalnya sekitar 150–250 MB.
+
+### Pilihan B: AppImage (distro apa saja dengan glibc 2.35+)
+
+Download `Black_Linux-0.1.3-x86_64.AppImage` dari Releases, lalu:
+
+```bash
+chmod +x Black_Linux-0.1.3-x86_64.AppImage
+./Black_Linux-0.1.3-x86_64.AppImage --install   # opsional: tambahkan Black ke menu aplikasi
+```
+
+AppImage tidak butuh apa-apa lagi selain **driver Vulkan**, yang biasanya sudah ada di distro desktop:
+
+| Distro | Driver Vulkan (kalau belum ada) |
+|---|---|
+| Fedora | `sudo dnf install mesa-vulkan-drivers vulkan-loader` |
+| Arch / Manjaro | `sudo pacman -S vulkan-icd-loader vulkan-intel` (Intel) atau `vulkan-radeon` (AMD) |
+| openSUSE | `sudo zypper install libvulkan1 libvulkan_intel` (Intel) atau `libvulkan_radeon` (AMD) |
+| Debian / Ubuntu | `sudo apt install libvulkan1 mesa-vulkan-drivers` |
+
+Pengguna NVIDIA butuh driver proprietary (Vulkan sudah termasuk). Di langkah-langkah berikut, kalau tertulis `black-linux`, pengguna AppImage menjalankan `./Black_Linux-0.1.3-x86_64.AppImage`, dan `black-linux-build` diganti `./Black_Linux-0.1.3-x86_64.AppImage --build`.
 
 Sebelum mulai, cek dulu apakah Vulkan sudah jalan:
 ```bash
@@ -125,6 +154,8 @@ Setelah itu, setiap kali main game langsung jalan.
 | `BLACK_GPU=nvidia black-linux` | Pilih GPU tertentu berdasarkan namanya |
 | `black-linux --windowed` | Mulai dalam mode jendela |
 | `black-linux --rebuild` | Build ulang |
+| `black-linux --build` | Build/relink saja, tanpa menjalankan game |
+| `./Black_Linux-*.AppImage --install` / `--uninstall` | AppImage: tambahkan ke / hapus dari menu aplikasi |
 
 **Setting yang disarankan untuk Intel HD 620:**
 - Render Resolution: 100% di layar 1366×768, atau sekitar 67% di layar 1080p. Nilai ini sudah otomatis diatur saat start pertama.
@@ -152,6 +183,9 @@ Setelah itu, setiap kali main game langsung jalan.
 | Layar hitam atau crash saat start | `sudo apt install --reinstall mesa-vulkan-drivers`, lalu kirim isi `logs/`. |
 | Muncul tombol sentuh Android di layar | Sudah diperbaiki di 0.1.2. Update `.deb`, lalu jalankan `black-linux-build` (cuma link ulang, sekitar 1 menit). |
 | Di log muncul `error: quit: ConfirmWarning, FEAudio failed` | Tidak berbahaya: dialog konfirmasi QUIT gagal meminjam suara klik dari menu utama. Game tidak terganggu, dan `Exit (0)` berarti game keluar dengan normal. |
+| AppImage: `fusermount: not found` atau `cannot mount AppImage` | Install FUSE (`fuse3`, atau `fuse` di Arch), atau jalankan dengan `--appimage-extract-and-run`. |
+| AppImage: `libvulkan.so.1 is missing` | Install driver Vulkan distromu, lihat [Pilihan B](#pilihan-b-appimage-distro-apa-saja-dengan-glibc-235). |
+| Gonta-ganti `.deb` dan AppImage | Keduanya pakai folder `~/.local/share/black-linux` yang sama (setting dan save ikut). Tiap ganti, game di-build ulang sekali; sebaiknya pakai salah satu saja. |
 | Muncul peringatan "different release" | Copy game-nya beda versi dan kemungkinan besar crash. |
 
 ---
@@ -192,7 +226,16 @@ Proyek ini dibangun di atas:
 sudo apt install ./release/black-linux_*.deb
 ```
 
-## Status pengujian (versi 0.1.3)
+### Build AppImage sendiri dari source
+AppImage di-build di Ubuntu 22.04 (glibc 2.35, supaya jalan di 2.35 ke atas) dengan clang 18 dan libstdc++ dari GCC 13; chroot juga bisa. Lihat `packaging/appimage/build-appimage.sh`:
+```bash
+cmake -S . -B /work/bl-appimage -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+      -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXE_LINKER_FLAGS='-static-libstdc++ -static-libgcc'
+ninja -C /work/bl-appimage stage
+bash packaging/appimage/build-appimage.sh /work/bl-appimage release
+```
+
+## Status pengujian (versi 0.1.3 + AppImage)
 
 | Bagian | Status |
 |---|---|
@@ -201,13 +244,15 @@ sudo apt install ./release/black-linux_*.deb
 | Tombol sentuh Android tidak muncul di laptop | ✅ 0.1.2 |
 | Update host tanpa compile ulang penuh (cache objek) | ✅ sejak 0.1.1 |
 | Tulisan "Black Linux", kredit port Linux, dan link proyek | ✅ 0.1.3 |
+| AppImage di Ubuntu 22.04, Debian 12/13, Fedora 42, Arch, openSUSE Tumbleweed (container, Vulkan software, tanpa file game) | 🧪 Launcher, baca `.iso`, recompiler, toolchain, link, dan window Vulkan dicek |
+| AppImage: build game penuh dan main di hardware asli selain Mint | ⏳ Menunggu laporan |
 
 ## Kredit
 
 - **XboxXBE-Recomp SDK** oleh TGP482 (MIT): `sdk/`.
 - **Black for Android** oleh Rangga Casper (MIT): `src/`, `desktop/`, `config/`, `data/`.
 - Library pihak ketiga (SDL3, Dear ImGui, glslang, Zydis, toml++) diunduh saat build. Lihat `sdk/THIRD_PARTY.txt`.
-- Port desktop Linux dan paket `.deb`: **Katon Bagaskoro** ([Katon17](https://github.com/Katon17)).
+- Port desktop Linux, paket `.deb` dan AppImage: **Katon Bagaskoro** ([Katon17](https://github.com/Katon17)).
 
 Lisensi: MIT (lihat `LICENSE`).
 

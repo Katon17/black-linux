@@ -1,0 +1,12 @@
+#!/bin/bash
+# AppRun of the Black (Linux native) AppImage. Everything the build needs is inside: the recompiler, the host
+# libraries, clang/lld 18 and a glibc 2.35 + libstdc++ 13 system root, so the game it makes runs on any
+# x86_64 distro with glibc 2.35 or newer and a Vulkan driver.
+HERE="$(dirname "$(readlink -f "$0")")"
+export APPDIR="${APPDIR:-$HERE}"
+export BLACK_DATA_DIR="$APPDIR/usr/share/black-linux"
+export BLACK_LIB_DIR="$APPDIR/usr/lib/black-linux"
+export BLACK_SYSROOT="$APPDIR/toolchain/sysroot"
+export CXX="$APPDIR/toolchain/llvm/bin/clang++"
+export PATH="$APPDIR/usr/bin:$PATH"
+exec "$APPDIR/usr/bin/black-linux" "$@"

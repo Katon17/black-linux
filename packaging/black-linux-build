@@ -17,6 +17,12 @@ WORK="${XDG_CACHE_HOME:-$HOME/.cache}/black-linux"
 EUROPE_SHA1="796ad8369354e48aa15644d4707dd70bd3bc3b4c"
 CXX="${CXX:-clang++}"
 MARCH="@MARCH@"
+# the AppImage brings its own clang/lld and an older system root (glibc 2.35, libstdc++ 13): set by its AppRun
+SYSROOT="${BLACK_SYSROOT:-}"
+TOOLS="${BLACK_TOOLS:-$LIB/black_tools}"
+if [[ -n ${BLACK_INSTALL_HINT:-} ]]; then HINT="$BLACK_INSTALL_HINT"
+elif command -v apt-get >/dev/null 2>&1; then HINT="sudo apt install"
+else HINT="install with your package manager:"; fi
 
 GUI=0; JOBS=""; FORCE=0; SOURCE=""
 while (($#)); do
@@ -30,11 +36,13 @@ while (($#)); do
     shift
 done
 [[ $GUI == 1 ]] && ! command -v zenity >/dev/null 2>&1 && GUI=0
+# the AppImage's own tools must not leak into zenity/python of the system
+run_host() { env -u LD_LIBRARY_PATH -u PYTHONHOME -u PYTHONPATH "$@"; }
 
 say() { echo "  $*"; }
 fail() {
     echo ""; echo "  FAILED: $*"; echo ""
-    [[ $GUI == 1 ]] && zenity --error --title="Black" --width=460 --text="$*" 2>/dev/null
+    [[ $GUI == 1 ]] && run_host zenity --error --title="Black" --width=460 --text="$*" 2>/dev/null
     exit 1
 }
 
@@ -47,14 +55,30 @@ echo "  Black (Linux native) - build ${VERSION}"
 echo "  ========================================"
 
 # ------------------------------------------------------------------------------------------------ toolchain
-for t in "$CXX" ld.lld python3; do
-    command -v "$t" >/dev/null 2>&1 || fail "$t is missing: sudo apt install clang lld python3"
-done
+if [[ -n $SYSROOT ]]; then
+    [[ -x $CXX && -d $SYSROOT ]] || fail "the bundled compiler is missing ($CXX)"
+else
+    for t in "$CXX" ld.lld; do
+        command -v "$t" >/dev/null 2>&1 || fail "$t is missing: $HINT clang lld"
+    done
+fi
+if [[ ! -x $TOOLS ]]; then
+    TOOLS=""
+    command -v python3 >/dev/null 2>&1 || fail "python3 is missing: $HINT python3"
+fi
+# the Vulkan loader of this system: the game is linked to it, the AppImage's link takes the system root's stub
 VK=""
-for f in /usr/lib/x86_64-linux-gnu/libvulkan.so.1 /usr/lib64/libvulkan.so.1 /usr/lib/libvulkan.so.1; do
+for f in /usr/lib/x86_64-linux-gnu/libvulkan.so.1 /usr/lib64/libvulkan.so.1 /usr/lib/libvulkan.so.1 \
+         /lib/x86_64-linux-gnu/libvulkan.so.1 /lib64/libvulkan.so.1; do
     [[ -e $f ]] && VK="$f" && break
 done
-[[ -n $VK ]] || fail "libvulkan.so.1 is missing: sudo apt install libvulkan1 mesa-vulkan-drivers"
+[[ -n $VK ]] || VK=$(/sbin/ldconfig -p 2>/dev/null | awk '/libvulkan\.so\.1 .*x86-64/ {print $NF; exit}')
+[[ -n $VK ]] || fail "the Vulkan loader (libvulkan.so.1) is missing. Install it with your Mesa Vulkan driver:
+  Debian/Ubuntu/Mint: sudo apt install libvulkan1 mesa-vulkan-drivers
+  Fedora: sudo dnf install vulkan-loader mesa-vulkan-drivers
+  Arch: sudo pacman -S vulkan-icd-loader vulkan-intel (or vulkan-radeon)
+  openSUSE: sudo zypper install libvulkan1 libvulkan_intel (or libvulkan_radeon)"
+[[ -n $SYSROOT ]] && VK="$SYSROOT/usr/lib/x86_64-linux-gnu/libvulkan.so"
 
 # ------------------------------------------------------------------------------------------------ the game
 # the first folder holding default.xbe or an .iso, the same places the game looks at
@@ -87,8 +111,8 @@ fi
 GAME_FILE="${SOURCE:-$(find_game || true)}"
 
 if [[ -z $GAME_FILE && $GUI == 1 ]]; then
-    zenity --info --title="Black" --width=480 --text="Choose your own copy of Black:\n\n• the disc image (.iso), USA or Europe, or\n• default.xbe inside the extracted game folder." 2>/dev/null
-    PICK=$(zenity --file-selection --title="Black: the .iso or default.xbe" \
+    run_host zenity --info --title="Black" --width=480 --text="Choose your own copy of Black:\n\n• the disc image (.iso), USA or Europe, or\n• default.xbe inside the extracted game folder." 2>/dev/null
+    PICK=$(run_host zenity --file-selection --title="Black: the .iso or default.xbe" \
            --file-filter="Black (*.iso, default.xbe) | *.iso *.ISO default.xbe DEFAULT.XBE" 2>/dev/null) || exit 1
     if [[ ${PICK,,} == *.iso ]]; then
         ln -sf "$PICK" "$HOME_DIR/game/$(basename "$PICK")"
@@ -104,7 +128,8 @@ say "game: $GAME_FILE"
 
 XBE="$WORK/default.xbe"
 if [[ ${GAME_FILE,,} == *.iso ]]; then
-    python3 -I "$DATA/tools/xdvdfs.py" "$GAME_FILE" default.xbe "$XBE.src" >>"$LOG" 2>&1 \
+    if [[ -n $TOOLS ]]; then "$TOOLS" xdvdfs "$GAME_FILE" default.xbe "$XBE.src"
+    else run_host python3 -I "$DATA/tools/xdvdfs.py" "$GAME_FILE" default.xbe "$XBE.src"; fi >>"$LOG" 2>&1 \
         || fail "default.xbe could not be read from $GAME_FILE (not an Xbox disc image?)"
 else
     cp -f "$GAME_FILE" "$XBE.src" || fail "cannot read $GAME_FILE"
@@ -112,7 +137,8 @@ fi
 SHA=$(sha1sum "$XBE.src" | cut -d' ' -f1)
 if [[ $SHA == "$EUROPE_SHA1" ]]; then
     say "release: Europe, converted to the USA xbe"
-    python3 -I "$DATA/tools/europe_to_usa.py" "$DATA/europe.patch" "$XBE.src" "$XBE" >>"$LOG" 2>&1 \
+    if [[ -n $TOOLS ]]; then "$TOOLS" europe "$DATA/europe.patch" "$XBE.src" "$XBE"
+    else run_host python3 -I "$DATA/tools/europe_to_usa.py" "$DATA/europe.patch" "$XBE.src" "$XBE"; fi >>"$LOG" 2>&1 \
         || fail "the Europe xbe could not be converted"
 else
     mv -f "$XBE.src" "$XBE"
@@ -129,7 +155,19 @@ fi
 # the generated code and its objects are kept, keyed by what makes them: the recompiler, the config, the runtime's
 # headers, the flags and the xbe. A package update that changes only the host just links again (a minute).
 FLAGS="-std=c++20 -O2 -w -fno-strict-aliasing -fsigned-char -march=$MARCH"
-KEY=$( { sha1sum "$LIB/xbe_recomp" "$DATA/config/game.toml"; find "$DATA/sdk" -type f -name '*.h' -o -name '*.toml' | sort | xargs sha1sum; echo "$FLAGS $IMAGE_SHA $($CXX --version | head -n1)"; } | sha1sum | cut -c1-12)
+if [[ -z $SYSROOT ]]; then
+    # unchanged since 0.1.1: a .deb update that changes only the host keeps the objects
+    KEY=$( { sha1sum "$LIB/xbe_recomp" "$DATA/config/game.toml"; find "$DATA/sdk" -type f -name '*.h' -o -name '*.toml' | sort | xargs sha1sum; echo "$FLAGS $IMAGE_SHA $($CXX --version | head -n1)"; } | sha1sum | cut -c1-12)
+else
+    # the AppImage is mounted somewhere new on every start: relative paths only
+    KEY=$( { (cd "$LIB" && sha1sum xbe_recomp); (cd "$DATA" && sha1sum config/game.toml && find sdk -type f \( -name '*.h' -o -name '*.toml' \) | sort | xargs sha1sum); echo "$FLAGS $IMAGE_SHA $($CXX --version | head -n1) appimage"; } | sha1sum | cut -c1-12)
+fi
+SYSFLAGS=""
+if [[ -n $SYSROOT ]]; then
+    SYSFLAGS="--sysroot=$SYSROOT --gcc-install-dir=$(echo "$SYSROOT"/usr/lib/gcc/x86_64-linux-gnu/* | awk '{print $NF}')"
+    FLAGS="$FLAGS $SYSFLAGS"
+    SYSFLAGS="$SYSFLAGS -static-libstdc++ -static-libgcc"
+fi
 GEN="$WORK/gen-$KEY"
 OBJ="$WORK/obj-$KEY"
 for d in "$WORK"/gen-* "$WORK"/obj-* "$WORK"/gen; do
@@ -180,7 +218,7 @@ progress() {
 printf '%s\n' "${SOURCES[@]}" | xargs -P "$JOBS" -I{} bash -c 'compile_one "$@"' _ {} &
 CPID=$!
 if [[ $GUI == 1 ]]; then
-    progress $CPID | zenity --progress --title="Black" --width=480 --auto-close --no-cancel \
+    progress $CPID | run_host zenity --progress --title="Black" --width=480 --auto-close --no-cancel \
         --text="Compiling the game for your PC..." 2>/dev/null &
     wait $CPID; RC=$?
 else
@@ -200,12 +238,12 @@ echo "extern const char kImageSha1[] = \"$IMAGE_SHA\";" > "$WORK/image_sha1.cpp"
 $CXX $FLAGS -c "$WORK/image_sha1.cpp" -o "$WORK/image_sha1.o" 2>>"$LOG" || fail "see $LOG"
 OBJS=("$OBJ"/x86_func_mapping.o)
 for s in "${SOURCES[@]:1}"; do OBJS+=("$OBJ/$(basename "$s" .cpp).o"); done
-$CXX -fuse-ld=lld -o "$HOME_DIR/bin/BLACK.new" "${OBJS[@]}" "$WORK/image_sha1.o" \
+$CXX $SYSFLAGS -fuse-ld=lld -o "$HOME_DIR/bin/BLACK.new" "${OBJS[@]}" "$WORK/image_sha1.o" \
     -Wl,--whole-archive "$LIB/libblack_host.a" -Wl,--no-whole-archive \
     -Wl,--start-group $(cat "$LIB/link-libs.txt" | sed "s|^|$LIB/|") -Wl,--end-group \
     "$VK" -lpthread -ldl -lm -lrt >>"$LOG" 2>&1 || fail "linking failed. See $LOG"
 mv -f "$HOME_DIR/bin/BLACK.new" "$HOME_DIR/bin/BLACK"
 echo "$STAMP" > "$HOME_DIR/bin/.stamp"
 say "done: $HOME_DIR/bin/BLACK"
-[[ $GUI == 1 ]] && zenity --info --title="Black" --width=380 --text="The game is ready.\nIt starts now." 2>/dev/null &
+[[ $GUI == 1 ]] && run_host zenity --info --title="Black" --width=380 --text="The game is ready.\nIt starts now." 2>/dev/null &
 exit 0

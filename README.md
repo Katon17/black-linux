@@ -10,9 +10,12 @@ This is **not** an emulator, Wine/Proton, Electron, or a web engine. Graphics us
 
 > ⚠️ **This package contains NO game code or game assets.** You must provide your own copy of the game (USA or Europe), either as an `.iso` or an extracted folder containing `default.xbe`. Black is © Criterion Games / Electronic Arts. This is an unofficial project.
 
-**Download:** get `black-linux_<version>_amd64.deb` from [Releases](https://github.com/Katon17/black-linux/releases).
+**Download** from [Releases](https://github.com/Katon17/black-linux/releases):
 
-**Target platforms:** Ubuntu 24.04+ / Debian 13+ and derivatives, x86_64 (requires **glibc 2.38+**). See [Supported distros](#supported-distros).
+- `black-linux_<version>_amd64.deb` for Ubuntu 24.04+, Linux Mint 22, Debian 13 and their derivatives;
+- `Black_Linux-<version>-x86_64.AppImage` for **any other x86_64 distro** with glibc 2.35+ (Fedora, Arch/SteamOS, openSUSE, Ubuntu 22.04, Debian 12, …). It brings its own compiler, so nothing else needs to be installed.
+
+**Target platforms:** x86_64 Linux with a Vulkan driver. `.deb`: glibc 2.38+; AppImage: glibc 2.35+. See [Supported distros](#supported-distros).
 
 ## Benchmark
 
@@ -57,23 +60,29 @@ The system and settings screenshots document the visible configuration. Single-c
 
 ## Supported distros
 
-The `.deb` needs **glibc 2.38 or newer**, so what matters is the distro's *base version*, not just its name. Check yours with `ldd --version`.
+What matters is the distro's **glibc version** (check with `ldd --version`), not just its name. The `.deb` needs glibc **2.38+**; the AppImage needs **2.35+** and carries its own compiler (clang/lld 18 and a glibc 2.35 / libstdc++ 13 build root).
 
-| Distro | Base | Status |
-|---|---|---|
-| Linux Mint 22.x | Ubuntu 24.04 | ✅ Tested (22.3) |
-| Ubuntu 24.04 or newer | — | ✅ Should work |
-| Pop!_OS 24.04 | Ubuntu 24.04 | ✅ Should work |
-| Zorin OS 18 | Ubuntu 24.04 | ✅ Should work |
-| Debian 13 (Trixie) / MX Linux 25 | Debian 13 | ⚠️ Should work, not tested yet |
-| Ubuntu 22.04, Pop!_OS 22.04, Zorin OS 17 | Ubuntu 22.04 | ❌ glibc 2.35 is too old |
-| Debian 12, MX Linux 23 | Debian 12 | ❌ glibc 2.36 is too old |
+| Distro | glibc | `.deb` | AppImage |
+|---|---|---|---|
+| Linux Mint 22.x | 2.39 | ✅ Tested (22.3) | ✅ Should work |
+| Ubuntu 24.04+, Pop!_OS 24.04, Zorin OS 18 | 2.39+ | ✅ Should work | ✅ Should work |
+| Debian 13 (Trixie), MX Linux 25 | 2.41 | ⚠️ Not tested yet | 🧪 Container-tested* |
+| Ubuntu 22.04, Pop!_OS 22.04, Zorin OS 17, Mint 21 | 2.35 | ❌ glibc too old | 🧪 Container-tested* |
+| Debian 12, MX Linux 23 | 2.36 | ❌ glibc too old | 🧪 Container-tested* |
+| Fedora 42 | 2.41 | — | 🧪 Container-tested* |
+| Arch Linux | rolling | — | 🧪 Container-tested* |
+| Manjaro, EndeavourOS, CachyOS, SteamOS 3 (Arch-based) | rolling | — | ✅ Should work |
+| openSUSE Tumbleweed | rolling | — | 🧪 Container-tested* |
 
-Test reports from other distros are welcome: please open an issue.
+\* On each of these, the AppImage was run in a container with a virtual X server and Mesa's software Vulkan driver (no real GPU, no game files). Checked: the launcher, reading an Xbox `.iso`, starting the recompiler, compiling and linking a game executable with the bundled toolchain, that executable starting on the distro's own glibc, and an SDL3 window with a Vulkan surface. **A full game build and play session on these distros has not been reported yet**: test reports are very welcome, please open an issue.
+
+Rolling or other distros not listed (Gentoo, Void glibc, Solus, …) should work with the AppImage if they have glibc 2.35+ and a Vulkan driver. musl-based distros (Alpine, Void musl) are not supported.
 
 ## 1. Install
 
-> ⚠️ **You need your own original copy of the game.** The `.deb` only contains the recompiler, runtime and launcher. **It includes no game code or data**, and nothing can be played without your own `.iso` or `default.xbe` (see step 2).
+> ⚠️ **You need your own original copy of the game.** The `.deb` and the AppImage only contain the recompiler, runtime and launcher. **They include no game code or data**, and nothing can be played without your own `.iso` or `default.xbe` (see step 2).
+
+### Option A: `.deb` (Ubuntu 24.04+, Linux Mint 22, Debian 13)
 
 Download the `.deb` from Releases, then run:
 
@@ -82,6 +91,26 @@ sudo apt install ./black-linux_0.1.3_amd64.deb
 ```
 
 `apt` automatically installs the required dependencies, including `clang`, `lld`, `libvulkan1`, `mesa-vulkan-drivers`, `python3`, and `zenity`. Expect approximately 150–250 MB of dependencies.
+
+### Option B: AppImage (any distro with glibc 2.35+)
+
+Download `Black_Linux-0.1.3-x86_64.AppImage` from Releases, then:
+
+```bash
+chmod +x Black_Linux-0.1.3-x86_64.AppImage
+./Black_Linux-0.1.3-x86_64.AppImage --install   # optional: add Black to the application menu
+```
+
+The AppImage needs nothing else installed except a **Vulkan driver**, which most desktop distros already ship:
+
+| Distro | Vulkan driver (if missing) |
+|---|---|
+| Fedora | `sudo dnf install mesa-vulkan-drivers vulkan-loader` |
+| Arch / Manjaro | `sudo pacman -S vulkan-icd-loader vulkan-intel` (Intel) or `vulkan-radeon` (AMD) |
+| openSUSE | `sudo zypper install libvulkan1 libvulkan_intel` (Intel) or `libvulkan_radeon` (AMD) |
+| Debian / Ubuntu | `sudo apt install libvulkan1 mesa-vulkan-drivers` |
+
+NVIDIA users need the proprietary driver (it includes Vulkan). Wherever the commands below say `black-linux`, AppImage users run `./Black_Linux-0.1.3-x86_64.AppImage` instead, and `black-linux-build` becomes `./Black_Linux-0.1.3-x86_64.AppImage --build`.
 
 Before starting, check that Vulkan works:
 
@@ -131,6 +160,8 @@ Subsequent launches start the game directly.
 | `BLACK_GPU=nvidia black-linux` | Select a GPU by name |
 | `black-linux --windowed` | Start in a window |
 | `black-linux --rebuild` | Rebuild the game |
+| `black-linux --build` | Build or relink only, without starting the game |
+| `./Black_Linux-*.AppImage --install` / `--uninstall` | AppImage: add Black to / remove it from the application menu |
 
 **Recommended settings for Intel HD 620:**
 
@@ -159,6 +190,9 @@ Subsequent launches start the game directly.
 | Black screen or crash at startup | Try `sudo apt install --reinstall mesa-vulkan-drivers`, then include the contents of `logs/` when reporting the issue. |
 | Android touch controls appear on screen | Fixed in 0.1.2. Update the `.deb`, then run `black-linux-build` (only relinks, approximately one minute). |
 | `error: quit: ConfirmWarning, FEAudio failed` in the log | Harmless: the quit confirmation dialog could not borrow the title menu's click sounds. The game is unaffected; `Exit (0)` means a normal exit. |
+| AppImage: `fusermount: not found` or `cannot mount AppImage` | Install FUSE (`fuse3`, or `fuse` on Arch), or start it with `--appimage-extract-and-run`. |
+| AppImage: `libvulkan.so.1 is missing` | Install your distro's Vulkan driver, see [Option B](#option-b-appimage-any-distro-with-glibc-235). |
+| Switching between the `.deb` and the AppImage | Both use the same `~/.local/share/black-linux` folder (settings and saves are shared). Each switch rebuilds the game once; keep using one of them. |
 | A "different release" warning appears | Your game copy is a different version and will likely crash. |
 
 ---
@@ -204,7 +238,18 @@ On Ubuntu 24.04 / Linux Mint 22.x (x86_64):
 sudo apt install ./release/black-linux_*.deb
 ```
 
-## Test status (version 0.1.3)
+### Build the AppImage from source
+
+The AppImage is built on Ubuntu 22.04 (glibc 2.35, so it runs on 2.35 and newer) with clang 18 and GCC 13's libstdc++; a chroot works. See `packaging/appimage/build-appimage.sh`:
+
+```bash
+cmake -S . -B /work/bl-appimage -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+      -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXE_LINKER_FLAGS='-static-libstdc++ -static-libgcc'
+ninja -C /work/bl-appimage stage
+bash packaging/appimage/build-appimage.sh /work/bl-appimage release
+```
+
+## Test status (version 0.1.3 + AppImage)
 
 The following results are recorded for the project; they do not imply testing on all hardware.
 
@@ -215,13 +260,15 @@ The following results are recorded for the project; they do not imply testing on
 | Android touch controls hidden on laptops | ✅ 0.1.2 |
 | Host updates without a full recompile (object cache) | ✅ Since 0.1.1 |
 | "Black Linux" title watermark, Linux port credit and project links | ✅ 0.1.3 |
+| AppImage on Ubuntu 22.04, Debian 12/13, Fedora 42, Arch, openSUSE Tumbleweed (containers, software Vulkan, no game files) | 🧪 Launcher, `.iso` reading, recompiler, toolchain, link and Vulkan window checked |
+| AppImage full game build and play on real hardware outside Mint | ⏳ Waiting for reports |
 
 ## Credits
 
 - **XboxXBE-Recomp SDK** by TGP482 (MIT): `sdk/`.
 - **Black for Android** by Rangga Casper (MIT): `src/`, `desktop/`, `config/`, `data/`.
 - Third-party libraries (SDL3, Dear ImGui, glslang, Zydis, toml++) are downloaded during the build. See `sdk/THIRD_PARTY.txt`.
-- Linux desktop port and `.deb` packaging: **Katon Bagaskoro** ([Katon17](https://github.com/Katon17)).
+- Linux desktop port, `.deb` and AppImage packaging: **Katon Bagaskoro** ([Katon17](https://github.com/Katon17)).
 
 License: MIT (see `LICENSE`).
 

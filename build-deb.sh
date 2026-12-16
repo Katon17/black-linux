@@ -23,11 +23,13 @@ for f in black-linux black-linux-build; do
 done
 
 # the recompiler and the host's static libraries (no game code in any of them)
-install -m 755 -s "$STAGE/xbe_recomp" "$STAGE/xbe_symbols" "$PKG/usr/lib/black-linux/"
+[[ -x $STAGE/black_tools ]] || { echo "no black_tools in $STAGE: rebuild the stage target"; exit 1; }
+install -m 755 -s "$STAGE/xbe_recomp" "$STAGE/xbe_symbols" "$STAGE/black_tools" "$PKG/usr/lib/black-linux/"
 install -m 644 "$STAGE/lib/libblack_host.a" "$STAGE/lib/libSDL3.a" "$STAGE/lib/libglslang.a" \
                "$STAGE/lib/libglslang-default-resource-limits.a" "$STAGE/image_symbols.h" "$PKG/usr/lib/black-linux/"
 printf '%s\n' libSDL3.a libglslang.a libglslang-default-resource-limits.a > "$PKG/usr/lib/black-linux/link-libs.txt"
 
+# black_tools reads the .iso and converts the Europe xbe; the python versions stay as a fallback
 # what the recompiler and the compile of the player's generated code read
 D="$PKG/usr/share/black-linux"
 install -D -m 644 config/game.toml "$D/config/game.toml"
@@ -60,7 +62,7 @@ Version: $VERSION
 Architecture: amd64
 Maintainer: Katon Bagaskoro <Katon17@users.noreply.github.com>
 Installed-Size: $SIZE
-Depends: libc6 (>= 2.38), libstdc++6, libgcc-s1, libvulkan1, mesa-vulkan-drivers | vulkan-icd, clang, lld, libc6-dev, libstdc++-13-dev | libstdc++-dev, python3, zenity
+Depends: libc6 (>= 2.38), libstdc++6, libgcc-s1, libvulkan1, mesa-vulkan-drivers | vulkan-icd, clang, lld, libc6-dev, libstdc++-13-dev | libstdc++-dev, zenity
 Recommends: vulkan-tools
 Section: games
 Priority: optional
