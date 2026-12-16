@@ -1,0 +1,14 @@
+#!/bin/bash
+# Entry point of the Black (Linux native) Flatpak. The recompiler, the host libraries, clang/lld 18 and a
+# glibc 2.35 + libstdc++ 13 build root are in /app; the game is built from the player's own copy.
+# Same folders as the .deb and the AppImage (the sandbox is given exactly these two):
+#   ~/.local/share/black-linux   game files, settings, saves, logs, the built game
+#   ~/.cache/black-linux         the build's work files and build.log
+export BLACK_DATA_DIR=/app/share/black-linux
+export BLACK_LIB_DIR=/app/lib/black-linux
+export BLACK_SYSROOT=/app/toolchain/sysroot
+export CXX=/app/toolchain/llvm/bin/clang++
+export BLACK_HOME="${BLACK_HOME:-$HOME/.local/share/black-linux}"
+export BLACK_CACHE_DIR="$HOME/.cache/black-linux"
+mkdir -p "$BLACK_HOME/game" "$BLACK_CACHE_DIR"
+exec /app/bin/black-linux "$@"

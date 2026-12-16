@@ -16,7 +16,7 @@ for a in "$@"; do
         --rebuild) REBUILD=1 ;;
         --build) BUILD_ONLY=1 ;;
         --install|--uninstall)
-            if [[ -z ${APPIMAGE:-} ]]; then echo "--install is for the AppImage; the .deb is in the menu already"; exit 1; fi
+            if [[ -z ${APPIMAGE:-} ]]; then echo "--install is for the AppImage; the .deb and the Flatpak are in the menu already"; exit 1; fi
             APPS="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
             ICONS="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps"
             if [[ $a == --uninstall ]]; then
@@ -98,5 +98,5 @@ fi
 export MESA_SHADER_CACHE_DIR="${MESA_SHADER_CACHE_DIR:-$HOME_DIR/mesa_cache}"
 cd "$HOME_DIR" || exit 1
 # nothing of the AppImage's toolchain is meant for the game
-unset BLACK_SYSROOT BLACK_LIB_DIR BLACK_TOOLS CXX
+unset BLACK_SYSROOT BLACK_LIB_DIR BLACK_TOOLS BLACK_CACHE_DIR CXX
 exec "$HOME_DIR/bin/BLACK" "${PASS[@]}"

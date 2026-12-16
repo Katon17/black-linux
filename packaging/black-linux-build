@@ -13,7 +13,7 @@ VERSION="@VERSION@"
 DATA="${BLACK_DATA_DIR:-/usr/share/black-linux}"
 LIB="${BLACK_LIB_DIR:-/usr/lib/black-linux}"
 HOME_DIR="${BLACK_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/black-linux}"
-WORK="${XDG_CACHE_HOME:-$HOME/.cache}/black-linux"
+WORK="${BLACK_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/black-linux}"
 EUROPE_SHA1="796ad8369354e48aa15644d4707dd70bd3bc3b4c"
 CXX="${CXX:-clang++}"
 MARCH="@MARCH@"
@@ -117,6 +117,11 @@ if [[ -z $GAME_FILE && $GUI == 1 ]]; then
     if [[ ${PICK,,} == *.iso ]]; then
         ln -sf "$PICK" "$HOME_DIR/game/$(basename "$PICK")"
     else
+        # a sandbox (Flatpak) is only given the picked file, not the game's folders next to it
+        [[ -d $(dirname "$PICK")/media || -d $(dirname "$PICK")/Media || $(ls -A "$(dirname "$PICK")" | wc -l) -ge 3 ]] \
+            || fail "Only the file you picked is visible here, not the game folder around it.
+Choose the .iso instead, or copy the whole extracted game folder into:
+  $HOME_DIR/game/"
         rmdir "$HOME_DIR/game" 2>/dev/null; [[ -e $HOME_DIR/game ]] || ln -s "$(dirname "$PICK")" "$HOME_DIR/game"
     fi
     GAME_FILE="$PICK"

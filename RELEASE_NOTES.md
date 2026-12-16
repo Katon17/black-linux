@@ -20,6 +20,16 @@ cp Black.iso ~/.local/share/black-linux/game/
 ./Black_Linux-0.1.3-x86_64.AppImage            # Play (--install adds it to the application menu)
 ```
 
+### Install: Flatpak (any distro with Flatpak)
+
+```bash
+flatpak install --user ./Black_Linux-0.1.3-x86_64.flatpak    # offers to add Flathub for the GNOME 51 runtime
+mkdir -p ~/.local/share/black-linux/game
+cp Black.iso ~/.local/share/black-linux/game/
+flatpak run io.github.Katon17.BlackLinux --build             # One-time build, approximately 30–90 minutes
+flatpak run io.github.Katon17.BlackLinux                     # Play (it is also in the application menu)
+```
+
 ### Install: .deb (Ubuntu 24.04+ / Mint 22 / Debian 13+, glibc 2.38+)
 
 ```bash
@@ -32,6 +42,7 @@ black-linux
 
 ### Changes
 
+- Flatpak (added later to this release, the `.deb` and AppImage are unchanged): `Black_Linux-0.1.3-x86_64.flatpak` runs on any x86_64 distro with Flatpak, independent of its glibc, on the GNOME 51 runtime from Flathub. Same bundled toolchain and game code as the AppImage; it uses the same `~/.local/share/black-linux` and `~/.cache/black-linux` folders, so AppImage ↔ Flatpak only relinks.
 - AppImage (added later to this release, the `.deb` is unchanged): `Black_Linux-0.1.3-x86_64.AppImage` brings its own clang/lld 18 and a glibc 2.35 / libstdc++ 13 build root, so it runs on any x86_64 distro with glibc 2.35+ and a Vulkan driver. It needs no Python: `.iso` reading and the Europe → USA conversion are a small C++ tool (`black_tools`) inside it. Extra launcher options: `--build` (build/relink only) and `--install` / `--uninstall` (application menu entry). Same game code as the `.deb`.
 - 0.1.3: the title menu watermark reads "Black Linux"; Credits list **Katon Bagaskoro: Linux Port** first and link to this project's YouTube, GitHub, Saweria and Ko-fi pages. Updating from 0.1.1/0.1.2 only relinks (about one minute), no full recompile.
 - 0.1.2: hide Android touch controls on desktop, default to keyboard/mouse input, replace the Touch page with Controller, and remove the "Check for updates" menu.

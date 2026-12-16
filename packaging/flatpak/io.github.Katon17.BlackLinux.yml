@@ -1,0 +1,41 @@
+# Flatpak of Black (Linux native). Built by build-flatpak.sh, which fills ./stage from the AppImage's
+# contents (the same recompiler, host libraries and bundled toolchain) and the launchers in packaging/.
+app-id: io.github.Katon17.BlackLinux
+runtime: org.gnome.Platform
+runtime-version: '51'
+sdk: org.gnome.Sdk
+command: black-linux-flatpak
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
+  # the GPU (Vulkan) and game controllers
+  - --device=all
+  # the same folders as the .deb and the AppImage: game files, saves, settings, the built game, build cache
+  - --filesystem=xdg-data/black-linux:create
+  - --filesystem=xdg-cache/black-linux:create
+build-options:
+  no-debuginfo: true
+  strip: false
+modules:
+  # dialogs of the first start (progress of the build, choosing the .iso through the file chooser portal)
+  - name: zenity
+    buildsystem: meson
+    config-opts:
+      - -Dmanpage=false
+      - -Dwebkitgtk=false
+    cleanup:
+      - /share/help
+    sources:
+      - type: archive
+        url: https://download.gnome.org/sources/zenity/4.2/zenity-4.2.2.tar.xz
+        sha256: 019186a996096ef4fc356e21577b5673f5baa3a29ac8e3d608b753371c18018d
+
+  - name: black-linux
+    buildsystem: simple
+    build-commands:
+      - cp -a bin lib share toolchain /app/
+    sources:
+      - type: dir
+        path: stage

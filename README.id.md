@@ -14,8 +14,9 @@ Port **native Linux x86_64** untuk *Black* versi Xbox original. Dibuat dengan **
 
 - `black-linux_<versi>_amd64.deb` untuk Ubuntu 24.04+, Linux Mint 22, Debian 13, dan turunannya;
 - `Black_Linux-<versi>-x86_64.AppImage` untuk **distro x86_64 lain** dengan glibc 2.35+ (Fedora, Arch/SteamOS, openSUSE, Ubuntu 22.04, Debian 12, …). Compiler-nya sudah ikut di dalam, jadi tidak perlu install apa-apa lagi.
+- `Black_Linux-<versi>-x86_64.flatpak` untuk **distro x86_64 apa saja yang punya Flatpak**, berapa pun versi glibc-nya. Compiler bawaannya sama, berjalan di runtime GNOME 51 dari Flathub.
 
-**Platform:** Linux x86_64 dengan driver Vulkan. `.deb`: glibc 2.38+; AppImage: glibc 2.35+. Lihat [Distro yang didukung](#distro-yang-didukung).
+**Platform:** Linux x86_64 dengan driver Vulkan. `.deb`: glibc 2.38+; AppImage: glibc 2.35+; Flatpak: distro apa saja yang punya Flatpak. Lihat [Distro yang didukung](#distro-yang-didukung).
 
 ## Benchmark
 
@@ -76,7 +77,9 @@ Yang menentukan adalah **versi glibc** distronya (cek dengan `ldd --version`), b
 
 \* Di tiap distro ini, AppImage dijalankan dalam container dengan X server virtual dan driver Vulkan software dari Mesa (tanpa GPU asli, tanpa file game). Yang dicek: launcher, pembacaan `.iso` Xbox, recompiler mulai jalan, compile dan link program game dengan toolchain bawaan, program itu bisa start di glibc milik distro, dan window SDL3 dengan surface Vulkan. **Build game penuh dan main langsung di distro-distro ini belum ada laporannya**: laporan tes sangat diterima, silakan buka issue.
 
-Distro lain (Gentoo, Void glibc, Solus, …) seharusnya bisa pakai AppImage selama glibc-nya 2.35+ dan ada driver Vulkan. Distro berbasis musl (Alpine, Void musl) tidak didukung.
+Distro lain (Gentoo, Void glibc, Solus, …) seharusnya bisa pakai AppImage selama glibc-nya 2.35+ dan ada driver Vulkan.
+
+**Flatpak** sama sekali tidak bergantung pada glibc distro: game di-build dan dijalankan di dalam runtime GNOME 51. Jadi bisa di distro x86_64 apa saja yang punya Flatpak, termasuk yang di atas, rilis lama, dan distro berbasis musl. Flatpak 0.1.3 dites dengan cara yang sama seperti AppImage (sandbox, X server virtual, Vulkan software, tanpa file game); build game penuh dan main langsung belum ada laporannya.
 
 ## 1. Install
 
@@ -109,7 +112,19 @@ AppImage tidak butuh apa-apa lagi selain **driver Vulkan**, yang biasanya sudah 
 | openSUSE | `sudo zypper install libvulkan1 libvulkan_intel` (Intel) atau `libvulkan_radeon` (AMD) |
 | Debian / Ubuntu | `sudo apt install libvulkan1 mesa-vulkan-drivers` |
 
-Pengguna NVIDIA butuh driver proprietary (Vulkan sudah termasuk). Di langkah-langkah berikut, kalau tertulis `black-linux`, pengguna AppImage menjalankan `./Black_Linux-0.1.3-x86_64.AppImage`, dan `black-linux-build` diganti `./Black_Linux-0.1.3-x86_64.AppImage --build`.
+### Pilihan C: Flatpak (distro apa saja yang punya Flatpak)
+
+Download `Black_Linux-0.1.3-x86_64.flatpak` dari Releases, lalu:
+
+```bash
+flatpak install --user ./Black_Linux-0.1.3-x86_64.flatpak
+```
+
+Kalau Flathub belum disetel, Flatpak akan menawarkan untuk menambahkannya: runtime GNOME 51 (sekitar 420 MB, dipakai bersama aplikasi lain) dan driver grafis Mesa/NVIDIA diambil dari sana. Ubuntu tidak membawa Flatpak secara bawaan: `sudo apt install flatpak` dulu. Setelah itu Black muncul di menu aplikasi; dari terminal: `flatpak run io.github.Katon17.BlackLinux`.
+
+Flatpak hanya diberi akses ke `~/.local/share/black-linux` dan `~/.cache/black-linux`, folder yang sama dengan `.deb` dan AppImage, jadi file game ditaruh di tempat yang sama (langkah 2). Kalau memilih game lewat dialog file, pilih **`.iso`**-nya: di dalam sandbox hanya file yang dipilih yang kelihatan, bukan folder di sekitar `default.xbe` hasil ekstrak. Untuk update, install `.flatpak` versi baru dengan cara yang sama; `flatpak uninstall io.github.Katon17.BlackLinux` menghapusnya tanpa menghapus save.
+
+Pengguna NVIDIA butuh driver proprietary (Vulkan sudah termasuk). Di langkah-langkah berikut, kalau tertulis `black-linux`, pengguna AppImage menjalankan `./Black_Linux-0.1.3-x86_64.AppImage`, dan `black-linux-build` diganti `./Black_Linux-0.1.3-x86_64.AppImage --build`. Untuk Flatpak: `flatpak run io.github.Katon17.BlackLinux` dan `flatpak run io.github.Katon17.BlackLinux --build`.
 
 Sebelum mulai, cek dulu apakah Vulkan sudah jalan:
 ```bash
@@ -185,7 +200,8 @@ Setelah itu, setiap kali main game langsung jalan.
 | Di log muncul `error: quit: ConfirmWarning, FEAudio failed` | Tidak berbahaya: dialog konfirmasi QUIT gagal meminjam suara klik dari menu utama. Game tidak terganggu, dan `Exit (0)` berarti game keluar dengan normal. |
 | AppImage: `fusermount: not found` atau `cannot mount AppImage` | Install FUSE (`fuse3`, atau `fuse` di Arch), atau jalankan dengan `--appimage-extract-and-run`. |
 | AppImage: `libvulkan.so.1 is missing` | Install driver Vulkan distromu, lihat [Pilihan B](#pilihan-b-appimage-distro-apa-saja-dengan-glibc-235). |
-| Gonta-ganti `.deb` dan AppImage | Keduanya pakai folder `~/.local/share/black-linux` yang sama (setting dan save ikut). Tiap ganti, game di-build ulang sekali; sebaiknya pakai salah satu saja. |
+| Gonta-ganti `.deb`, AppImage, dan Flatpak | Ketiganya pakai folder `~/.local/share/black-linux` yang sama (setting dan save ikut). AppImage ↔ Flatpak cuma relink (sekitar semenit); pindah dari/ke `.deb` membuat game di-build ulang sekali. |
+| Flatpak: yang dipilih `default.xbe` hasil ekstrak dan build berhenti | Sandbox hanya melihat file yang dipilih. Pilih `.iso`-nya, atau salin seluruh folder game hasil ekstrak ke `~/.local/share/black-linux/game/`. |
 | Muncul peringatan "different release" | Copy game-nya beda versi dan kemungkinan besar crash. |
 
 ---
@@ -235,6 +251,13 @@ ninja -C /work/bl-appimage stage
 bash packaging/appimage/build-appimage.sh /work/bl-appimage release
 ```
 
+### Build Flatpak sendiri dari source
+Flatpak dibuat dari isi AppImage (recompiler, library host, dan toolchain yang sama) ditambah zenity, dengan `flatpak-builder` dan `org.gnome.Sdk//51` dari Flathub. Lihat `packaging/flatpak/`:
+```bash
+flatpak install flathub org.gnome.Platform//51 org.gnome.Sdk//51
+bash packaging/flatpak/build-flatpak.sh release/Black_Linux-0.1.3-x86_64.AppImage release
+```
+
 ## Status pengujian (versi 0.1.3 + AppImage)
 
 | Bagian | Status |
@@ -246,13 +269,15 @@ bash packaging/appimage/build-appimage.sh /work/bl-appimage release
 | Tulisan "Black Linux", kredit port Linux, dan link proyek | ✅ 0.1.3 |
 | AppImage di Ubuntu 22.04, Debian 12/13, Fedora 42, Arch, openSUSE Tumbleweed (container, Vulkan software, tanpa file game) | 🧪 Launcher, baca `.iso`, recompiler, toolchain, link, dan window Vulkan dicek |
 | AppImage: build game penuh dan main di hardware asli selain Mint | ⏳ Menunggu laporan |
+| Flatpak (runtime GNOME 51, sandbox, Vulkan software, tanpa file game) | 🧪 Launcher, baca `.iso`, recompiler, toolchain, link, window Vulkan, dan dialog zenity dicek |
+| Flatpak: build game penuh dan main di hardware asli | ⏳ Menunggu laporan |
 
 ## Kredit
 
 - **XboxXBE-Recomp SDK** oleh TGP482 (MIT): `sdk/`.
 - **Black for Android** oleh Rangga Casper (MIT): `src/`, `desktop/`, `config/`, `data/`.
 - Library pihak ketiga (SDL3, Dear ImGui, glslang, Zydis, toml++) diunduh saat build. Lihat `sdk/THIRD_PARTY.txt`.
-- Port desktop Linux, paket `.deb` dan AppImage: **Katon Bagaskoro** ([Katon17](https://github.com/Katon17)).
+- Port desktop Linux, paket `.deb`, AppImage, dan Flatpak: **Katon Bagaskoro** ([Katon17](https://github.com/Katon17)).
 
 Lisensi: MIT (lihat `LICENSE`).
 
