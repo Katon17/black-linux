@@ -254,11 +254,74 @@ float DepthTexel(uint32_t fmt, const uint8_t* p) {
     }
 }
 
+// one RGB565 texel to B, G, R, A
+void Rgb565(uint16_t c, uint8_t* bgr) {
+    bgr[2] = uint8_t((c >> 11) * 255 / 31);
+    bgr[1] = uint8_t(((c >> 5) & 63) * 255 / 63);
+    bgr[0] = uint8_t((c & 31) * 255 / 31);
+}
+
+// one 4x4 block's colours, BGRA, out 16 x 4 bytes; dxt1 alpha for the 3 colour mode
+void ColourBlock(const uint8_t* b, bool dxt1, uint8_t* out) {
+    uint16_t c0 = uint16_t(b[0] | b[1] << 8), c1 = uint16_t(b[2] | b[3] << 8);
+    uint8_t pal[4][4] = {};
+    Rgb565(c0, pal[0]);
+    Rgb565(c1, pal[1]);
+    for (int i = 0; i < 4; i++) pal[i][3] = 255;
+    for (int k = 0; k < 3; k++) {
+        if (c0 > c1 || !dxt1) {
+            pal[2][k] = uint8_t((2 * pal[0][k] + pal[1][k]) / 3);
+            pal[3][k] = uint8_t((pal[0][k] + 2 * pal[1][k]) / 3);
+        } else {
+            pal[2][k] = uint8_t((pal[0][k] + pal[1][k]) / 2);
+            pal[3][k] = 0;
+        }
+    }
+    if (dxt1 && c0 <= c1) pal[3][3] = 0;
+    uint32_t bits = uint32_t(b[4] | b[5] << 8 | b[6] << 16 | uint32_t(b[7]) << 24);
+    for (int i = 0; i < 16; i++) std::memcpy(out + i * 4, pal[(bits >> (i * 2)) & 3], 4);
+}
+
 std::mutex g_dirty_lock;
 std::unordered_map<uint32_t, uint64_t> g_dirty;
 uint64_t g_epoch = 1;
 
 }  // namespace
+
+// a level of DXT1, 3 or 5 blocks (bw x bh per slice, row_pitch bytes a block row) into w x h BGRA texels
+void DecodeDxt(Host host, const std::vector<uint8_t>& in, uint32_t row_pitch, uint32_t w, uint32_t h, uint32_t z,
+               std::vector<uint8_t>& out) {
+    uint32_t block = host == Host::BC1 ? 8 : 16;
+    uint32_t bw = std::max(1u, (w + 3) / 4), bh = std::max(1u, (h + 3) / 4);
+    out.assign(size_t(w) * h * z * 4, 0);
+    uint8_t px[64];
+    for (uint32_t s = 0; s < z; s++)
+        for (uint32_t by = 0; by < bh; by++)
+            for (uint32_t bx = 0; bx < bw; bx++) {
+                size_t at = (size_t(s) * bh + by) * row_pitch + size_t(bx) * block;
+                if (at + block > in.size()) continue;
+                const uint8_t* b = &in[at];
+                ColourBlock(host == Host::BC1 ? b : b + 8, host == Host::BC1, px);
+                if (host == Host::BC2) {
+                    for (int i = 0; i < 16; i++) px[i * 4 + 3] = uint8_t(((b[i / 2] >> ((i & 1) * 4)) & 15) * 17);
+                } else if (host == Host::BC3) {
+                    uint8_t a[8] = {b[0], b[1]};
+                    if (a[0] > a[1]) {
+                        for (int i = 1; i < 7; i++) a[i + 1] = uint8_t(((7 - i) * a[0] + i * a[1]) / 7);
+                    } else {
+                        for (int i = 1; i < 5; i++) a[i + 1] = uint8_t(((5 - i) * a[0] + i * a[1]) / 5);
+                        a[6] = 0;
+                        a[7] = 255;
+                    }
+                    uint64_t bits = 0;
+                    for (int i = 0; i < 6; i++) bits |= uint64_t(b[2 + i]) << (8 * i);
+                    for (int i = 0; i < 16; i++) px[i * 4 + 3] = a[(bits >> (3 * i)) & 7];
+                }
+                for (uint32_t y = 0; y < 4 && by * 4 + y < h; y++)
+                    for (uint32_t x = 0; x < 4 && bx * 4 + x < w; x++)
+                        std::memcpy(&out[((size_t(s) * h + by * 4 + y) * w + bx * 4 + x) * 4], px + (y * 4 + x) * 4, 4);
+            }
+}
 
 const FormatInfo& Format(uint32_t f) {
     for (auto& e : kFormats)

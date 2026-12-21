@@ -41,6 +41,11 @@ uint32_t TotalSize(const TextureDesc& d);
 void DecodeLevel(const TextureDesc& d, uint32_t level, uint32_t face, const uint8_t* guest, const uint32_t* palette,
                  std::vector<uint8_t>& out, uint32_t& row_pitch);
 
+// a level of BC1/2/3 blocks (row_pitch bytes a block row) into w x h x z BGRA texels; shared by the
+// renderer (GPUs without BC textures) and the texture dumper's PNG writer
+void DecodeDxt(Host host, const std::vector<uint8_t>& in, uint32_t row_pitch, uint32_t w, uint32_t h, uint32_t z,
+               std::vector<uint8_t>& out);
+
 uint32_t LinearColorFormat(uint32_t fmt);
 uint32_t LinearDepthFormat(uint32_t fmt);
 void SurfaceSize(const Surface& s, uint32_t& w, uint32_t& h);
