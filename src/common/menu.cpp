@@ -326,6 +326,7 @@ constexpr Credit kCredits[] = {
     {"DATFOOLDIVE", "ANY WEAPON IN ANY LEVEL", nullptr},
     {"BAGASROMADON", "BUTTON SKIN", nullptr},
     {"ZAKIRU", "HDR SHADER", nullptr},
+    {"ZOLTRAAK57", "TEXTURE REPLACEMENT", nullptr},
     {"BUILT WITH", nullptr, nullptr},
     {"XBOXXBE-RECOMP", "TGP482", nullptr},
     {"SDL3, GLSLANG, TOML++", "LIBRARIES", nullptr},
