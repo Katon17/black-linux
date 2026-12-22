@@ -129,3 +129,14 @@ add_custom_target(stage ALL
             ${CMAKE_BINARY_DIR}/stage/
     COMMAND ${CMAKE_COMMAND} -E copy ${HDR}/image_symbols.h ${CMAKE_BINARY_DIR}/stage/image_symbols.h
     DEPENDS black_host xbe_recomp xbe_symbols black_tools)
+
+# a focused test for the texture pack reader; it compiles the module directly and stubs the host
+add_executable(texturedumper_test tests/texturedumper_test.cpp)
+target_include_directories(texturedumper_test PRIVATE ${DESKTOP}/compat ${SDK}/harness/compat ${DESKTOP} ${GAME}
+                           ${SDK}/runtime ${HDR})
+target_compile_options(texturedumper_test PRIVATE -fno-strict-aliasing -fsigned-char -ffunction-sections
+                       -fdata-sections)
+target_link_options(texturedumper_test PRIVATE -Wl,--gc-sections)
+target_link_libraries(texturedumper_test PRIVATE SDL3::SDL3-static)
+enable_testing()
+add_test(NAME texturedumper COMMAND texturedumper_test)

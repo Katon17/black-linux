@@ -37,7 +37,7 @@ D="$APP/usr/share/black-linux"
 install -D -m 644 config/game.toml "$D/config/game.toml"
 (cd sdk && find runtime harness/compat -name '*.h' -exec install -D -m 644 {} "$D/sdk/{}" \;)
 cp -r sdk/xdk "$D/sdk/xdk"
-install -m 644 tools/xdvdfs.py tools/europe_to_usa.py "$D/tools/"
+install -m 644 tools/xdvdfs.py tools/europe_to_usa.py tools/black_hd_converter.py "$D/tools/"
 install -m 644 src/common/europe.patch "$D/europe.patch"
 install -D -m 644 data/skins/buttons.png "$D/skins/buttons.png"
 

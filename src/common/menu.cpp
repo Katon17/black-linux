@@ -92,6 +92,8 @@ constexpr uint32_t kAntiAliasings[] = {0, 1, 2};
 const char* const kAntiAliasingNames[] = {"OFF", "FXAA", "SSAA 2X"};
 constexpr uint32_t kFmvScales[] = {0, 1};
 const char* const kFmvScaleNames[] = {"FILL", "4:3"};
+constexpr uint32_t kDumpFormats[] = {0, 1};
+const char* const kDumpFormatNames[] = {"PNG", "DDS"};
 constexpr uint32_t kScreenFilters[] = {0, 1, 2, 3, 4, 5, 6, 7, 8};
 const char* const kScreenFilterNames[] = {"OFF",  "CRT LIGHT", "CRT STRONG",   "SHARPEN", "VIBRANT",
                                           "NOIR", "SEPIA",     "NIGHT VISION", "VHS"};
@@ -239,7 +241,7 @@ enum RowId { kRenderResolution, kMaxFps, kVsync, kFpsCounter, kAniso, kReloadBlu
              kInfiniteAmmo, kRapidFire, kNoRecoil, kGameSpeed, kGodMode, kOneHitKill, kInfiniteGrenades,
              kCheckUpdates, kTouchSensitivity, kLeftDeadzone, kRightDeadzone, kLeftSensitivity, kRightSensitivity,
              kScreenFilter, kGyroInvertX, kGyroInvertY, kUnlockLevels, kUnlockBlackOps, kTouchSkin, kCredit, kBloom,
-             kFog, kAntiAliasing, kHdr };
+             kFog, kAntiAliasing, kHdr, kTextureReplacement, kTextureDumping, kDumpFormat };
 
 using rows::Kind;
 using rows::Row;
@@ -264,6 +266,10 @@ constexpr Row kGraphicsRows[] = {
     {Kind::Value, kFog, "FOG"},
     {Kind::Value, kAntiAliasing, "ANTI-ALIASING"},
     {Kind::Value, kHdr, "HDR"},
+    {Kind::Heading, -1, "TEXTURES"},
+    {Kind::Value, kTextureReplacement, "TEXTURE REPLACEMENT"},
+    {Kind::Value, kTextureDumping, "TEXTURE DUMPING"},
+    {Kind::Value, kDumpFormat, "DUMP FORMAT"},
 };
 
 // black-linux: a laptop has no touch screen controls or gyroscope; the page is the controller's instead
@@ -320,6 +326,7 @@ constexpr Credit kCredits[] = {
     {"DATFOOLDIVE", "ANY WEAPON IN ANY LEVEL", nullptr},
     {"BAGASROMADON", "BUTTON SKIN", nullptr},
     {"ZAKIRU", "HDR SHADER", nullptr},
+    {"ZOLTRAAK57", "TEXTURE REPLACEMENT", nullptr},
     {"BUILT WITH", nullptr, nullptr},
     {"XBOXXBE-RECOMP", "TGP482", nullptr},
     {"SDL3, GLSLANG, TOML++", "LIBRARIES", nullptr},
@@ -373,6 +380,8 @@ bool* ToggleFlag(Settings& s, int id) {
         case kBloom: return &o.bloom;
         case kFog: return &o.fog;
         case kHdr: return &o.hdr;
+        case kTextureReplacement: return &s.custom_textures;
+        case kTextureDumping: return &s.dump_textures;
         case kSkipIntros: return &o.skip_intros;
         case kInvertMouse: return &o.invert_mouse;
         case kHoldAim: return &o.hold_aim;
@@ -448,6 +457,9 @@ bool StepGraphicsRow(int id, int step, Settings& s, char (&text)[64]) {
             return true;
         case kDrawDistance:
             std::snprintf(text, sizeof(text), "%s", kDistanceNames[StepTable(kDistances, o.draw_distance, step)]);
+            return true;
+        case kDumpFormat:
+            std::snprintf(text, sizeof(text), "%s", kDumpFormatNames[StepTable(kDumpFormats, s.texture_dump_format, step)]);
             return true;
         default:
             return false;

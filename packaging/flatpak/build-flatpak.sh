@@ -25,6 +25,7 @@ cp -a "$A/usr/lib/black-linux" "$S/lib/"
 cp -a "$A/usr/share/black-linux" "$S/share/"
 cp -a "$A/usr/share/doc/black-linux" "$S/share/doc/"
 cp -a "$A/toolchain" "$S/"
+install -m 644 tools/black_hd_converter.py "$S/share/black-linux/tools/"
 for f in black-linux black-linux-build; do
     sed -e "s|@VERSION@|$VERSION+flatpak|g" -e "s|@MARCH@|$MARCH|g" "packaging/$f" > "$S/bin/$f"
     chmod 755 "$S/bin/$f"

@@ -33,6 +33,7 @@
 #include "gpu/backend.h"
 #include "gpu/shaders.h"
 #include "gpu/texture.h"
+#include "gpu/texturedumper.h"
 #include "gpu/vertex.h"
 #include "host.h"
 #include "kernel/kernel.h"
@@ -312,70 +313,6 @@ VkFormat VertexFormat(uint32_t dxgi) {
     }
 }
 
-// ---- DXT on the CPU, for GPUs without BC textures (most phones)
-
-void Rgb565(uint16_t c, uint8_t* bgr) {
-    bgr[2] = uint8_t((c >> 11) * 255 / 31);
-    bgr[1] = uint8_t(((c >> 5) & 63) * 255 / 63);
-    bgr[0] = uint8_t((c & 31) * 255 / 31);
-}
-
-// one 4x4 block's colours, BGRA, out 16 x 4 bytes; dxt1 alpha for the 3 colour mode
-void ColourBlock(const uint8_t* b, bool dxt1, uint8_t* out) {
-    uint16_t c0 = uint16_t(b[0] | b[1] << 8), c1 = uint16_t(b[2] | b[3] << 8);
-    uint8_t pal[4][4] = {};
-    Rgb565(c0, pal[0]);
-    Rgb565(c1, pal[1]);
-    for (int i = 0; i < 4; i++) pal[i][3] = 255;
-    for (int k = 0; k < 3; k++) {
-        if (c0 > c1 || !dxt1) {
-            pal[2][k] = uint8_t((2 * pal[0][k] + pal[1][k]) / 3);
-            pal[3][k] = uint8_t((pal[0][k] + 2 * pal[1][k]) / 3);
-        } else {
-            pal[2][k] = uint8_t((pal[0][k] + pal[1][k]) / 2);
-            pal[3][k] = 0;
-        }
-    }
-    if (dxt1 && c0 <= c1) pal[3][3] = 0;
-    uint32_t bits = uint32_t(b[4] | b[5] << 8 | b[6] << 16 | uint32_t(b[7]) << 24);
-    for (int i = 0; i < 16; i++) std::memcpy(out + i * 4, pal[(bits >> (i * 2)) & 3], 4);
-}
-
-// a level of DXT1, 3 or 5 blocks (bw x bh per slice, row_pitch bytes a block row) into w x h BGRA texels
-void DecodeDxt(Host host, const std::vector<uint8_t>& in, uint32_t row_pitch, uint32_t w, uint32_t h, uint32_t z,
-               std::vector<uint8_t>& out) {
-    uint32_t block = host == Host::BC1 ? 8 : 16;
-    uint32_t bw = std::max(1u, (w + 3) / 4), bh = std::max(1u, (h + 3) / 4);
-    out.assign(size_t(w) * h * z * 4, 0);
-    uint8_t px[64];
-    for (uint32_t s = 0; s < z; s++)
-        for (uint32_t by = 0; by < bh; by++)
-            for (uint32_t bx = 0; bx < bw; bx++) {
-                size_t at = (size_t(s) * bh + by) * row_pitch + size_t(bx) * block;
-                if (at + block > in.size()) continue;
-                const uint8_t* b = &in[at];
-                ColourBlock(host == Host::BC1 ? b : b + 8, host == Host::BC1, px);
-                if (host == Host::BC2) {
-                    for (int i = 0; i < 16; i++) px[i * 4 + 3] = uint8_t(((b[i / 2] >> ((i & 1) * 4)) & 15) * 17);
-                } else if (host == Host::BC3) {
-                    uint8_t a[8] = {b[0], b[1]};
-                    if (a[0] > a[1]) {
-                        for (int i = 1; i < 7; i++) a[i + 1] = uint8_t(((7 - i) * a[0] + i * a[1]) / 7);
-                    } else {
-                        for (int i = 1; i < 5; i++) a[i + 1] = uint8_t(((5 - i) * a[0] + i * a[1]) / 5);
-                        a[6] = 0;
-                        a[7] = 255;
-                    }
-                    uint64_t bits = 0;
-                    for (int i = 0; i < 6; i++) bits |= uint64_t(b[2 + i]) << (8 * i);
-                    for (int i = 0; i < 16; i++) px[i * 4 + 3] = a[(bits >> (3 * i)) & 7];
-                }
-                for (uint32_t y = 0; y < 4 && by * 4 + y < h; y++)
-                    for (uint32_t x = 0; x < 4 && bx * 4 + x < w; x++)
-                        std::memcpy(&out[((size_t(s) * h + by * 4 + y) * w + bx * 4 + x) * 4], px + (y * 4 + x) * 4, 4);
-            }
-}
-
 // ---- device memory: 64 MB blocks per memory type, first fit inside them; big allocations get their own
 
 class Allocator {
@@ -541,6 +478,9 @@ struct Tex {
     uint64_t sig = 0;
     uint64_t frame = 0;
     uint64_t palette = 0;
+    uint64_t pack_key = 0;
+    uint32_t pack_gen = 0;
+    Tex* swap = nullptr;
 };
 
 struct PsoKey {
@@ -1122,6 +1062,11 @@ private:
                                  DrawTextures& stages);
     bool CreateTexture(Tex& tx, const TextureDesc& d, const FormatInfo& fi, uint64_t key);
     void UploadTexture(Tex& tx, const TextureDesc& d, const FormatInfo& fi, const uint8_t* p, const uint32_t* colours);
+    void LatchPackKey(Tex& tx, const TextureDesc& d, const FormatInfo& fi, const uint32_t* colours);
+    void LatchPackImage(Tex& tx);
+    bool CreatePackTexture(Tex& r, const texturedumper::Image& img);
+    void UploadPackTexture(Tex& r, const texturedumper::Image& img);
+    void ReleasePackTextures();
     void BuildPipelineKey(const State& s, const Assembled& a, const DrawShaders& sh, PsoKey& k);
     void KeyDepthStencil(const State& s, const Assembled& a, PsoKey& k);
     void ClearTarget(Target& t, const State& s, uint32_t count, const uint8_t* rects, uint32_t flags, uint32_t color,
@@ -1206,6 +1151,7 @@ private:
     std::unordered_map<uint64_t, VkSampler> samplers_;
     std::unordered_map<uint64_t, Target> targets_;
     std::unordered_map<uint64_t, Tex> textures_;
+    std::unordered_map<uint64_t, Tex> pack_textures_;
     Image lut_;
     Image dummy_[3];  // 2D, 3D, cube
     VkSampler linear_ = VK_NULL_HANDLE, point_ = VK_NULL_HANDLE;
@@ -2742,13 +2688,19 @@ VkImageView VulkanBackend::BindGuestTexture(const State& s, int stage, const Tex
         if (sig != t.sig || !same) {
             t.sig = sig;
             UploadTexture(t, d, fi, static_cast<const uint8_t*>(kernel::HostPtr(d.data)), palette.va ? palette.colours : nullptr);
+            t.pack_gen = 0;
+            t.swap = nullptr;
+            t.pack_key = 0;
         }
     }
-    Transition(t.img, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    if (t.pack_gen != texturedumper::Generation()) LatchPackKey(t, d, fi, palette.va ? palette.colours : nullptr);
+    if (t.pack_key) LatchPackImage(t);
+    Tex& drawn = t.swap ? *t.swap : t;
+    Transition(drawn.img, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
     if (fi.depth) info.shadow = ShadowDepthKind(d.format);
-    stages.fmt[stage] = t.fmt;
-    stages.levels[stage] = t.levels;
-    return t.img.view;
+    stages.fmt[stage] = drawn.fmt;
+    stages.levels[stage] = drawn.levels;
+    return drawn.img.view;
 }
 
 VkImageView VulkanBackend::BindTexture(const State& s, int stage, DrawTextures& stages) {
@@ -3341,7 +3293,114 @@ void VulkanBackend::ReleaseOldTextures() {
     }
 }
 
+void VulkanBackend::ReleasePackTextures() {
+    for (auto& [key, tx] : pack_textures_) Retire(tx.img);
+    pack_textures_.clear();
+}
+
+void VulkanBackend::LatchPackKey(Tex& tx, const TextureDesc& d, const FormatInfo& fi, const uint32_t* colours) {
+    tx.pack_gen = texturedumper::Generation();
+    tx.swap = nullptr;
+    const uint8_t* guest = static_cast<const uint8_t*>(kernel::HostPtr(d.data));
+    uint64_t key = texturedumper::Key(d, fi, guest, colours);
+    texturedumper::Dump(key, d, guest, colours);
+    tx.pack_key = texturedumper::Replacing() ? key : 0;
+}
+
+bool VulkanBackend::CreatePackTexture(Tex& r, const texturedumper::Image& img) {
+    Retire(r.img);
+    r = Tex{};
+    bool bc = img.format == texturedumper::PackFormat::BC1 || img.format == texturedumper::PackFormat::BC2 ||
+              img.format == texturedumper::PackFormat::BC3 || img.format == texturedumper::PackFormat::BC7;
+    r.decode = bc && !bc_;
+    if (img.format == texturedumper::PackFormat::BC7 && !bc_) {
+        LOGW("vulkan: BC7 pack texture needs BC support");
+        return false;
+    }
+    switch (img.format) {
+        case texturedumper::PackFormat::BC1: r.fmt = VK_FORMAT_BC1_RGBA_UNORM_BLOCK; break;
+        case texturedumper::PackFormat::BC2: r.fmt = VK_FORMAT_BC2_UNORM_BLOCK; break;
+        case texturedumper::PackFormat::BC3: r.fmt = VK_FORMAT_BC3_UNORM_BLOCK; break;
+        case texturedumper::PackFormat::BC7: r.fmt = VK_FORMAT_BC7_UNORM_BLOCK; break;
+        case texturedumper::PackFormat::RGBA8: r.fmt = VK_FORMAT_R8G8B8A8_UNORM; break;
+        case texturedumper::PackFormat::BGRA8:
+        default: r.fmt = kBgra; break;
+    }
+    if (r.decode) r.fmt = kBgra;
+    r.levels = uint32_t(img.levels.size());
+    if (!CreateImage(r.img, r.fmt, img.width, img.height, 1, 1, r.levels,
+                     VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_VIEW_TYPE_2D, false)) {
+        return false;
+    }
+    return true;
+}
+
+void VulkanBackend::UploadPackTexture(Tex& r, const texturedumper::Image& img) {
+    Transition(r.img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+    bool bc = img.format == texturedumper::PackFormat::BC1 || img.format == texturedumper::PackFormat::BC2 ||
+              img.format == texturedumper::PackFormat::BC3 || img.format == texturedumper::PackFormat::BC7;
+    uint32_t block = img.format == texturedumper::PackFormat::BC1 ? 8 : 16;
+    std::vector<uint8_t> decoded;
+    for (uint32_t l = 0; l < r.levels && l < img.levels.size(); l++) {
+        const texturedumper::Level& lv = img.levels[l];
+        uint32_t mw = std::max(r.img.w >> l, 1u);
+        uint32_t mh = std::max(r.img.h >> l, 1u);
+        const uint8_t* src = lv.px.data();
+        uint32_t pitch = lv.pitch;
+        if (r.decode) {
+            Host host = img.format == texturedumper::PackFormat::BC1 ? Host::BC1
+                        : img.format == texturedumper::PackFormat::BC2 ? Host::BC2
+                                                                       : Host::BC3;
+            DecodeDxt(host, lv.px, lv.pitch, mw, mh, 1, decoded);
+            src = decoded.data();
+            pitch = mw * 4;
+        }
+        uint32_t row = bc && !r.decode ? std::max(1u, (mw + 3) / 4) * block : mw * 4;
+        uint32_t rows = bc && !r.decode ? std::max(1u, (mh + 3) / 4) : mh;
+        Alloc a = Upload(VkDeviceSize(row) * rows, 16);
+        if (!a.cpu) continue;
+        size_t src_rows = pitch ? (r.decode ? rows : lv.px.size() / pitch) : 0;
+        for (uint32_t y = 0; y < rows; y++) {
+            uint8_t* dst = a.cpu + size_t(y) * row;
+            if (y < src_rows) std::memcpy(dst, src + size_t(y) * pitch, std::min(pitch, row));
+            else std::memset(dst, 0, row);
+        }
+        VkBufferImageCopy c{a.off, 0, 0, {VK_IMAGE_ASPECT_COLOR_BIT, l, 0, 1}, {0, 0, 0}, {mw, mh, 1}};
+        vkCmdCopyBufferToImage(Cb(), a.buf, r.img.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &c);
+    }
+    Transition(r.img, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+}
+
+void VulkanBackend::LatchPackImage(Tex& tx) {
+    auto it = pack_textures_.find(tx.pack_key);
+    if (it == pack_textures_.end()) {
+        texturedumper::Image img;
+        texturedumper::Lookup lk = texturedumper::Take(tx.pack_key, img);
+        if (lk == texturedumper::Lookup::Loading) return;
+        if (lk == texturedumper::Lookup::None) {
+            tx.pack_key = 0;
+            return;
+        }
+        Tex& r = pack_textures_[tx.pack_key];
+        if (!CreatePackTexture(r, img)) {
+            tx.pack_key = 0;
+            return;
+        }
+        UploadPackTexture(r, img);
+        tx.swap = &r;
+        tx.pack_key = 0;
+        return;
+    }
+    if (!it->second.img.view) {
+        tx.pack_key = 0;
+        return;
+    }
+    tx.swap = &it->second;
+    tx.pack_key = 0;
+}
+
 void VulkanBackend::ApplySettings() {
+    if (texturedumper::Update()) ReleasePackTextures();
     float want = app::RenderScale(guest_h_);
     if (std::fabs(want - scale_) <= 1e-4f) return;
     Submit(true, false);

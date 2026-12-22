@@ -143,6 +143,42 @@ Taruh copy milikmu sendiri di folder ini:
 ```
 Kalau folder itu kosong, game akan membuka dialog untuk memilih file `.iso`-nya.
 
+## Tekstur HD (opsional)
+
+Black bisa memuat tekstur pengganti dari paket tekstur HD milikmu sendiri. Tidak ada aset game atau tekstur HD yang disertakan.
+
+**Folder** (dibuat di dalam folder data Black, bawaan `~/.local/share/black-linux`; bisa diganti dengan `$BLACK_HOME` atau `$XDG_DATA_HOME`):
+
+- Paket pengganti: `~/.local/share/black-linux/textures/replacement/` (dipindai rekursif; boleh pakai subfolder).
+- Dump tekstur asli (untuk modding): `~/.local/share/black-linux/textures/dumps/`.
+
+**Pengaturan** (`~/.local/share/black-linux/black.toml`, atau di game: **Settings → Graphics → TEXTURES**):
+
+- `custom_textures` (bawaan: `true`) — muat pengganti dari folder replacement.
+- `dump_textures` (bawaan: `false`) — dump tekstur saat game berjalan.
+- `texture_dump_format` (`0` = PNG, `1` = DDS; bawaan: `0`).
+
+**Konverter (Linux):** `tools/black_hd_converter.py` mengonversi paket tekstur HD yang kompatibel (RAR) untuk ISO Xbox milikmu sendiri. Butuh alat ekstrak (`unrar`, `bsdtar`, atau `7z`) dan file RAR yang sudah selesai diunduh (file yang berakhiran `.crdownload` atau `.part` diabaikan).
+
+Jalankan dari repo (bawaan: home seperti di atas, ISO di `<home>/game/Black.iso`, pack = satu-satunya `*.rar` di `<home>/game/`):
+
+```bash
+python3 tools/black_hd_converter.py --dry-run
+python3 tools/black_hd_converter.py
+```
+
+Opsi: `--home` (folder data), `--iso` (image disc Xbox), `--pack` (paket RAR yang sudah selesai), `--map` (file map lokal alih-alih mengunduh mapping bawaan), `--output` (folder output pengganti, bawaan: `<home>/textures/replacement/hd-reimagined-tgp482`), `--dry-run` (hanya pindai dan laporkan kecocokan). Setelah instalasi berhasil, konverter mengaktifkan `custom_textures` dan menonaktifkan `dump_textures` di `black.toml`.
+
+Alur konversi ini mengikuti referensi [guilhermehanti/BLACK-XBERecomp-HD-Textures](https://github.com/guilhermehanti/BLACK-XBERecomp-HD-Textures). Kredit pembuat tekstur dan map ada di bagian [Kredit](#kredit).
+
+### Hasil pengujian
+
+Diuji dengan ISO Xbox USA (`default.xbe` SHA-1 `c5bfed25…`) dan pack **BLACK HD Reimagined** (RAR 2,2 GB): konverter memasang **1.077** tekstur, log game mencatat `texture pack: 1077 images`, dan tekstur HD tampil di layar judul serta menu **Settings → Graphics → TEXTURES**. Pengujian di Lenovo Yoga 300-11IBR (Intel Celeron N3050, Intel HD Graphics 400) mencatat sekitar 32–33 FPS pada layar judul/menu pengaturan.
+
+![Layar judul BLACK HD Reimagined dengan tekstur HD](docs/textures/hd-reimagined-title.png)
+
+![Menu Settings → Graphics → TEXTURES](docs/textures/hd-reimagined-textures-menu.png)
+
 ## 3. Jalankan pertama kali
 
 Buka menu, lalu **Games → Black (Linux Native)**. Atau lewat terminal (supaya progresnya kelihatan):
@@ -278,6 +314,10 @@ bash packaging/flatpak/build-flatpak.sh release/Black_Linux-0.1.3-x86_64.AppImag
 - **Black for Android** oleh Rangga Casper (MIT): `src/`, `desktop/`, `config/`, `data/`.
 - Library pihak ketiga (SDL3, Dear ImGui, glslang, Zydis, toml++) diunduh saat build. Lihat `sdk/THIRD_PARTY.txt`.
 - Port desktop Linux, paket `.deb`, AppImage, dan Flatpak: **Katon Bagaskoro** ([Katon17](https://github.com/Katon17)).
+- Fitur texture replacement, konverter, dan pengujian di game: **Zoltraak57**.
+- **Tekstur HD Reimagined** — referensi implementasi: [guilhermehanti/BLACK-XBERecomp-HD-Textures](https://github.com/guilhermehanti/BLACK-XBERecomp-HD-Textures).
+  - **portingpete** — Creator of Black-2006-Recomp, who created and visually verified `textures/black-hd-reimagined.map` to match the original Xbox disc textures against the PS2 HD pack.
+  - **HD REIMAGINED** (@HDREIMAGINED on YouTube & Instagram, @HD.REIMAGINED on TikTok) — Creator of the BLACK HD Reimagined Texture Pack, originally produced for the PS2 version in PCSX2.
 
 Lisensi: MIT (lihat `LICENSE`).
 
