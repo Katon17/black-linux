@@ -354,7 +354,10 @@ def boost_png_alpha(data: bytes) -> bytes | None:
     if not ihdr or not idat or width <= 0 or height <= 0:
         return None
     stride = width * 4
-    raw = zlib.decompress(bytes(idat))
+    try:
+        raw = zlib.decompress(bytes(idat))
+    except zlib.error:
+        return None
     if len(raw) < height * (stride + 1):
         return None
     rows = []
@@ -572,7 +575,6 @@ def main(argv: list[str] | None = None) -> None:
     )
     config = home / "black.toml"
     try:
-        pack = _resolve_pack(home / "game", args.pack)
         if not iso.is_file():
             raise ValueError(f"ISO not found: {iso}")
         if args.map is not None:
@@ -586,6 +588,7 @@ def main(argv: list[str] | None = None) -> None:
         print(f"Found {len(targets)} DXT replacements.", flush=True)
         if args.dry_run:
             return
+        pack = _resolve_pack(home / "game", args.pack)
         original = config.read_bytes() if config.exists() else None
         updated_text = update_settings(original.decode("utf-8-sig") if original is not None else "")
         updated = updated_text.encode("utf-8")
@@ -598,7 +601,7 @@ def main(argv: list[str] | None = None) -> None:
             _write_config(config, updated)
         print(f"Verified {len(targets)} replacements ({installed} new) in {output}.")
         print("Enabled custom textures and disabled texture dumping in black.toml.")
-    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+    except (OSError, ValueError, struct.error, zlib.error, subprocess.CalledProcessError) as error:
         parser.exit(1, f"Error: {error}\n")
 
 

@@ -1,4 +1,6 @@
+import contextlib
 import importlib.util
+import io
 import struct
 import subprocess
 import tempfile
@@ -72,6 +74,41 @@ class ConverterTests(unittest.TestCase):
             + png_chunk(b"IEND", b"")
         )
         self.assertIsNone(conv.boost_png_alpha(png_high))
+
+    def test_png_alpha_boost_corrupt_stream_returns_none(self):
+        ihdr = struct.pack(">IIBBBBB", 1, 1, 8, 6, 0, 0, 0)
+        png = (
+            b"\x89PNG\r\n\x1a\n"
+            + png_chunk(b"IHDR", ihdr)
+            + png_chunk(b"IDAT", b"not compressed data")
+            + png_chunk(b"IEND", b"")
+        )
+        self.assertIsNone(conv.boost_png_alpha(png))
+
+    def test_dry_run_needs_no_pack_and_writes_nothing(self):
+        fmt, w, h = 12, 4, 4
+        pixels = bytes(range(8))
+        key = 0xCBF29CE484222325
+        for (word,) in struct.iter_unpack("<Q", pixels):
+            key = ((key ^ word) * 0x100000001B3) & ((1 << 64) - 1)
+        header = bytearray(128)
+        header[:13] = b"\x01\x00\x04\x00\x80\x00\x00\x00\x00\x00\x00\x00\x29"
+        header[13] = fmt
+        struct.pack_into("<III", header, 52, fmt, w, h)
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            game = home / "game"
+            game.mkdir()
+            (game / "Black.iso").write_bytes(bytes(header) + pixels)
+            map_file = home / "pack.map"
+            map_file.write_text(f"{key:016x} 4 4 c image.dds\n", encoding="utf-8")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                conv.main(["--home", str(home), "--map", str(map_file), "--dry-run"])
+            self.assertIn("Found 1 DXT replacements.", out.getvalue())
+            self.assertEqual(sorted(p.name for p in home.iterdir()), ["game", "pack.map"])
+            self.assertFalse((home / "black.toml").exists())
+            self.assertFalse((home / "textures").exists())
 
     def test_settings_update_existing_and_missing_before_keys_table(self):
         text = "custom_textures = false\ndump_textures = true\n[keys]\nfire = 'LMB'\n"

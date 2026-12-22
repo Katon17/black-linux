@@ -3,6 +3,7 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <chrono>
 #include <condition_variable>
@@ -110,10 +111,13 @@ struct Latched {
 
 struct Pack {
     Latched set;
-    uint32_t generation = 1;
+    std::atomic<uint32_t> generation{1};
+    std::atomic<bool> active{false};   // replacement is on and the pack list is not empty
+    std::atomic<bool> dumping{false};
+    std::atomic<uint32_t> dump_format{0};
     fs::path pack_dir;
     fs::path dump_dir;
-    std::unordered_map<uint64_t, fs::path> files;  // by the key in their names; written by Update alone
+    std::unordered_map<uint64_t, fs::path> files;  // by the key in their names; written by the worker alone
     std::once_flag worker_once;
     std::mutex lock;  // everything below
     uint32_t revision = 0;  // a load started before the pack was listed again is dropped
@@ -125,9 +129,10 @@ struct Pack {
     // folder polling: a seen but not yet settled listing
     std::unordered_map<uint64_t, fs::path> pending;
     bool pending_set = false;
+    bool listed = false;
+    bool reload_pending = false;
+    bool scan_now = false;
     Clock::time_point pending_since;
-    Clock::time_point last_poll;
-    bool last_poll_set = false;
     bool stop = false;
     std::thread worker;
 
@@ -143,6 +148,8 @@ struct Pack {
 
 Pack g;
 
+void ScanPack();
+
 // Worker
 
 void StartWorker() {
@@ -150,14 +157,24 @@ void StartWorker() {
         g.worker = std::thread([] {
             for (;;) {
                 std::function<void()> job;
+                bool scan = false;
                 {
                     std::unique_lock l(g.lock);
-                    g.wake.wait(l, [] { return !g.jobs.empty() || g.stop; });
-                    if (g.jobs.empty()) return;
-                    job = std::move(g.jobs.front());
-                    g.jobs.pop_front();
+                    g.wake.wait_for(l, kPoll, [] { return !g.jobs.empty() || g.stop || g.scan_now; });
+                    if (g.stop) return;
+                    if (!g.jobs.empty()) {
+                        job = std::move(g.jobs.front());
+                        g.jobs.pop_front();
+                    } else {
+                        g.scan_now = false;
+                        scan = true;
+                    }
                 }
-                job();
+                if (job) {
+                    job();
+                } else if (scan) {
+                    ScanPack();
+                }
             }
         });
     });
@@ -271,14 +288,13 @@ std::unordered_map<uint64_t, fs::path> ListPack(const fs::path& dir) {
 }
 
 // the pack folders: textures/replacement and, while dumping, textures/dumps
-std::unordered_map<uint64_t, fs::path> ListAll() {
+std::unordered_map<uint64_t, fs::path> ListAll(const fs::path& pack_dir, const fs::path& dump_dir) {
     std::unordered_map<uint64_t, fs::path> files;
-    for (const fs::path& dir : {g.pack_dir, g.dump_dir}) {
+    for (const fs::path& dir : {pack_dir, dump_dir}) {
         if (dir.empty()) continue;
         auto listed = ListPack(dir);
         for (auto& [key, path] : listed) files.emplace(key, path);
     }
-    LOGR("texture pack: %zu images", files.size());
     return files;
 }
 
@@ -527,45 +543,82 @@ Image Decode(const TextureDesc& d, const uint8_t* guest, const uint32_t* palette
 bool LatchSettings() {
     const app::Settings& s = app::Get();
     Latched now{s.custom_textures, s.dump_textures, s.texture_dump_format};
-    if (now == g.set) return false;
-    g.set = now;
-    fs::path root = app::ExeDir() / "textures";
-    g.pack_dir = root / "replacement";
-    if (now.dumping) {
-        g.dump_dir = root / "dumps";
-        std::error_code ec;
-        fs::create_directories(g.dump_dir, ec);
-        fs::create_directories(g.pack_dir, ec);  // ready for the edited images
-        LOGR("texture dump: %s into %s", now.format == kDumpDds ? "DDS" : "PNG", g.dump_dir.string().c_str());
+    {
+        std::lock_guard l(g.lock);
+        if (now == g.set) return false;
     }
-    // a texture dumped in the other format is dumped again
-    std::lock_guard l(g.lock);
-    g.dumped.clear();
+    fs::path root = app::ExeDir() / "textures";
+    fs::path pack_dir = root / "replacement";
+    fs::path dump_dir;
+    if (now.dumping) {
+        dump_dir = root / "dumps";
+        std::error_code ec;
+        fs::create_directories(dump_dir, ec);
+        fs::create_directories(pack_dir, ec);  // ready for the edited images
+        LOGR("texture dump: %s into %s", now.format == kDumpDds ? "DDS" : "PNG", dump_dir.string().c_str());
+    }
+    {
+        std::lock_guard l(g.lock);
+        g.set = now;
+        g.pack_dir = pack_dir;
+        g.dump_dir = dump_dir;
+        g.dumping.store(now.dumping);
+        g.dump_format.store(now.format);
+        // a texture dumped in the other format is dumped again
+        g.dumped.clear();
+        g.scan_now = true;
+        if (!now.replacing) {
+            // the renderer releases its pack textures on this reload
+            g.files.clear();
+            g.pending_set = false;
+            g.listed = false;
+            g.active.store(false);
+            g.revision++;
+            g.asked.clear();
+            g.loaded.clear();
+            g.reload_pending = true;
+        }
+    }
+    g.wake.notify_one();
     return true;
 }
 
-// lists the pack once its folder is watched, then again once its files changed and settled; true when listed
-bool UpdatePackFiles() {
-    std::lock_guard l(g.lock);
+// the worker's folder scan: the listing has to settle before it replaces the pack, so a copy in progress is not read
+void ScanPack() {
+    fs::path pack_dir, dump_dir;
+    {
+        std::lock_guard l(g.lock);
+        if (!g.set.replacing) return;
+        pack_dir = g.pack_dir;
+        dump_dir = g.dump_dir;
+    }
+    auto files = ListAll(pack_dir, dump_dir);
     auto now = Clock::now();
-    if (g.last_poll_set && now - g.last_poll < kPoll) return false;
-    g.last_poll = now;
-    g.last_poll_set = true;
-    auto files = ListAll();
-    if (files == g.files) return false;
+    std::lock_guard l(g.lock);
+    if (!g.set.replacing) return;
+    if (files == g.files) {
+        g.pending_set = false;
+        return;
+    }
     if (!g.pending_set || g.pending != files) {
         g.pending = files;
         g.pending_set = true;
         g.pending_since = now;
-        return false;
+        return;
     }
-    if (now - g.pending_since < kSettle) return false;
-    g.files = g.pending;
+    if (now - g.pending_since < kSettle) return;
+    g.files = std::move(files);
     g.pending_set = false;
     g.revision++;
     g.asked.clear();
     g.loaded.clear();
-    return true;
+    g.dumped.clear();
+    g.active.store(!g.files.empty());
+    g.reload_pending = true;
+    if (!g.listed) {
+        g.listed = true;
+        LOGR("texture pack: %zu images", g.files.size());
+    }
 }
 
 }  // namespace
@@ -583,18 +636,24 @@ const char* FormatName(PackFormat f) {
 }
 
 bool Update() {
+    StartWorker();
     bool changed = LatchSettings();
-    bool reloaded = g.set.replacing && UpdatePackFiles();
-    if (changed || reloaded) g.generation++;
+    bool reloaded = false;
+    {
+        std::lock_guard l(g.lock);
+        reloaded = g.reload_pending;
+        g.reload_pending = false;
+    }
+    if (changed || reloaded) g.generation.fetch_add(1);
     return reloaded;
 }
 
-uint32_t Generation() { return g.generation; }
+uint32_t Generation() { return g.generation.load(); }
 
-bool Replacing() { return g.set.replacing && !g.files.empty(); }
+bool Replacing() { return g.active.load(); }
 
 uint64_t Key(const TextureDesc& d, const FormatInfo& fi, const uint8_t* guest, const uint32_t* palette) {
-    if (!Replacing() && !g.set.dumping) return 0;
+    if (!g.active.load() && !g.dumping.load()) return 0;
     // cube maps, volumes and depth stay the console's; linear ones are movie frames and the game's own copies
     if (d.cube || d.depth != 1 || d.linear) return 0;
     if (fi.host != Host::BGRA8 && fi.host != Host::BC1 && fi.host != Host::BC2 && fi.host != Host::BC3) return 0;
@@ -605,14 +664,17 @@ uint64_t Key(const TextureDesc& d, const FormatInfo& fi, const uint8_t* guest, c
 }
 
 void Dump(uint64_t key, const TextureDesc& d, const uint8_t* guest, const uint32_t* palette) {
-    if (!key || !g.set.dumping) return;
+    if (!key || !g.dumping.load()) return;
+    fs::path dump_dir;
+    bool dds = false;
     {
         std::lock_guard l(g.lock);
         if (g.files.count(key)) return;
         if (!g.dumped.insert(key).second) return;
+        dump_dir = g.dump_dir;
+        dds = g.dump_format.load() == kDumpDds;
     }
-    bool dds = g.set.format == kDumpDds;
-    fs::path path = g.dump_dir / DumpName(key, d, dds ? "dds" : "png");
+    fs::path path = dump_dir / DumpName(key, d, dds ? "dds" : "png");
     Post([path, dds, img = Decode(d, guest, palette)] {
         if (dds) {
             WriteDds(path, img);
