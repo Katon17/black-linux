@@ -147,6 +147,32 @@ Place your own copy in:
 
 If this directory is empty, the launcher opens a dialog to select your `.iso` file.
 
+## HD textures (optional)
+
+Black can load replacement textures from your own HD texture pack. No game assets or HD textures are included.
+
+**Folders** (created under the Black data home, by default `~/.local/share/black-linux`; override with `$BLACK_HOME` or `$XDG_DATA_HOME`):
+
+- Replacement pack: `~/.local/share/black-linux/textures/replacement/` (scanned recursively; you can use subfolders).
+- Dumped original textures (for modding): `~/.local/share/black-linux/textures/dumps/`.
+
+**Settings** (`~/.local/share/black-linux/black.toml`, or **Settings → Graphics → TEXTURES** in game):
+
+- `custom_textures` (default: `true`) — load replacements from the replacement folder.
+- `dump_textures` (default: `false`) — dump textures while the game runs.
+- `texture_dump_format` (`0` = PNG, `1` = DDS; default: `0`).
+
+**Converter (Linux):** `tools/black_hd_converter.py` converts a compatible HD texture pack (RAR) for your own Xbox ISO. It needs an extractor (`unrar`, `bsdtar`, or `7z`) and a fully downloaded RAR (a file ending in `.crdownload` or `.part` is ignored).
+
+Run it from the repository (defaults: home as above, ISO at `<home>/game/Black.iso`, pack = the single `*.rar` in `<home>/game/`):
+
+```bash
+python3 tools/black_hd_converter.py --dry-run
+python3 tools/black_hd_converter.py
+```
+
+Options: `--home` (data folder), `--iso` (Xbox disc image), `--pack` (completed RAR pack), `--map` (local map file instead of downloading the default mapping), `--output` (replacement output folder, default: `<home>/textures/replacement/hd-reimagined-tgp482`), `--dry-run` (scan and report matches only). The converter enables `custom_textures` and disables `dump_textures` in `black.toml` after a successful install.
+
 ## 3. First launch
 
 Open **Games → Black (Linux Native)** from your application menu, or use a terminal to see progress:

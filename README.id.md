@@ -143,6 +143,32 @@ Taruh copy milikmu sendiri di folder ini:
 ```
 Kalau folder itu kosong, game akan membuka dialog untuk memilih file `.iso`-nya.
 
+## Tekstur HD (opsional)
+
+Black bisa memuat tekstur pengganti dari paket tekstur HD milikmu sendiri. Tidak ada aset game atau tekstur HD yang disertakan.
+
+**Folder** (dibuat di dalam folder data Black, bawaan `~/.local/share/black-linux`; bisa diganti dengan `$BLACK_HOME` atau `$XDG_DATA_HOME`):
+
+- Paket pengganti: `~/.local/share/black-linux/textures/replacement/` (dipindai rekursif; boleh pakai subfolder).
+- Dump tekstur asli (untuk modding): `~/.local/share/black-linux/textures/dumps/`.
+
+**Pengaturan** (`~/.local/share/black-linux/black.toml`, atau di game: **Settings → Graphics → TEXTURES**):
+
+- `custom_textures` (bawaan: `true`) — muat pengganti dari folder replacement.
+- `dump_textures` (bawaan: `false`) — dump tekstur saat game berjalan.
+- `texture_dump_format` (`0` = PNG, `1` = DDS; bawaan: `0`).
+
+**Konverter (Linux):** `tools/black_hd_converter.py` mengonversi paket tekstur HD yang kompatibel (RAR) untuk ISO Xbox milikmu sendiri. Butuh alat ekstrak (`unrar`, `bsdtar`, atau `7z`) dan file RAR yang sudah selesai diunduh (file yang berakhiran `.crdownload` atau `.part` diabaikan).
+
+Jalankan dari repo (bawaan: home seperti di atas, ISO di `<home>/game/Black.iso`, pack = satu-satunya `*.rar` di `<home>/game/`):
+
+```bash
+python3 tools/black_hd_converter.py --dry-run
+python3 tools/black_hd_converter.py
+```
+
+Opsi: `--home` (folder data), `--iso` (image disc Xbox), `--pack` (paket RAR yang sudah selesai), `--map` (file map lokal alih-alih mengunduh mapping bawaan), `--output` (folder output pengganti, bawaan: `<home>/textures/replacement/hd-reimagined-tgp482`), `--dry-run` (hanya pindai dan laporkan kecocokan). Setelah instalasi berhasil, konverter mengaktifkan `custom_textures` dan menonaktifkan `dump_textures` di `black.toml`.
+
 ## 3. Jalankan pertama kali
 
 Buka menu, lalu **Games → Black (Linux Native)**. Atau lewat terminal (supaya progresnya kelihatan):
