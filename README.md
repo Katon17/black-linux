@@ -173,6 +173,16 @@ python3 tools/black_hd_converter.py
 
 Options: `--home` (data folder), `--iso` (Xbox disc image), `--pack` (completed RAR pack), `--map` (local map file instead of downloading the default mapping), `--output` (replacement output folder, default: `<home>/textures/replacement/hd-reimagined-tgp482`), `--dry-run` (scan and report matches only). The converter enables `custom_textures` and disables `dump_textures` in `black.toml` after a successful install.
 
+The conversion flow follows [guilhermehanti/BLACK-XBERecomp-HD-Textures](https://github.com/guilhermehanti/BLACK-XBERecomp-HD-Textures). Texture and map credits are in [Credits](#credits).
+
+### Test results
+
+Tested with a USA Xbox ISO (`default.xbe` SHA-1 `c5bfed25…`) and the **BLACK HD Reimagined** pack (2.2 GB RAR): the converter installed **1,077** textures, the game log reported `texture pack: 1077 images`, and the HD textures appeared on the title screen and in **Settings → Graphics → TEXTURES**. On a Lenovo Yoga 300-11IBR (Intel Celeron N3050, Intel HD Graphics 400) the title/settings screens showed about 32–33 FPS.
+
+![BLACK HD Reimagined title screen with HD textures](docs/textures/hd-reimagined-title.png)
+
+![Settings → Graphics → TEXTURES menu](docs/textures/hd-reimagined-textures-menu.png)
+
 ## 3. First launch
 
 Open **Games → Black (Linux Native)** from your application menu, or use a terminal to see progress:
@@ -322,6 +332,10 @@ The following results are recorded for the project; they do not imply testing on
 - **Black for Android** by Rangga Casper (MIT): `src/`, `desktop/`, `config/`, `data/`.
 - Third-party libraries (SDL3, Dear ImGui, glslang, Zydis, toml++) are downloaded during the build. See `sdk/THIRD_PARTY.txt`.
 - Linux desktop port, `.deb`, AppImage and Flatpak packaging: **Katon Bagaskoro** ([Katon17](https://github.com/Katon17)).
+- Texture replacement feature, converter and in-game testing: **Zoltraak57**.
+- **HD Reimagined textures** — implementation reference: [guilhermehanti/BLACK-XBERecomp-HD-Textures](https://github.com/guilhermehanti/BLACK-XBERecomp-HD-Textures).
+  - **portingpete** — Creator of Black-2006-Recomp, who created and visually verified `textures/black-hd-reimagined.map` to match the original Xbox disc textures against the PS2 HD pack.
+  - **HD REIMAGINED** (@HDREIMAGINED on YouTube & Instagram, @HD.REIMAGINED on TikTok) — Creator of the BLACK HD Reimagined Texture Pack, originally produced for the PS2 version in PCSX2.
 
 License: MIT (see `LICENSE`).
 
